@@ -4,6 +4,19 @@ I'm Kris from SoulFlux Studios. I built Soul Snip to make screenshots and visual
 
 Grab part of your screen, mark what needs attention, type a note or record a quick voice memo, and share it with a teammate or an AI assistant. Soul Snip is free to use, with optional tips on itch.io if it saves you time.
 
+## Download for Windows
+
+- [Windows x64 installer](
+https://github.com/SoulFlux-Dev/SoulSnip/releases/download/v0.2.4/Soul-Snip-Setup-v0.2.4-win64-unsigned.exe
+)
+- [Windows x64 portable ZIP](
+https://github.com/SoulFlux-Dev/SoulSnip/releases/download/v0.2.4/Soul-Snip-Portable-v0.2.4-win64-unsigned.zip
+)
+
+Both downloads are unsigned. [Checksums and release notes](
+https://github.com/SoulFlux-Dev/SoulSnip/releases/tag/v0.2.4
+).
+
 ## How to Use
 
 - Install or extract: run the setup file, or unzip the portable archive into any writable folder and launch `soulsnip.exe` (keep `.portable` beside it so settings and captures stay in that folder).
