@@ -6,16 +6,10 @@ Grab part of your screen, mark what needs attention, type a note or record a qui
 
 ## Download for Windows
 
-- [Windows x64 installer](
-https://github.com/SoulFlux-Dev/SoulSnip/releases/download/v0.2.4/Soul-Snip-Setup-v0.2.4-win64-unsigned.exe
-)
-- [Windows x64 portable ZIP](
-https://github.com/SoulFlux-Dev/SoulSnip/releases/download/v0.2.4/Soul-Snip-Portable-v0.2.4-win64-unsigned.zip
-)
+- [Windows x64 installer](https://github.com/SoulFlux-Dev/SoulSnip/releases/download/v0.2.4/Soul-Snip-Setup-v0.2.4-win64-unsigned.exe)
+- [Windows x64 portable ZIP](https://github.com/SoulFlux-Dev/SoulSnip/releases/download/v0.2.4/Soul-Snip-Portable-v0.2.4-win64-unsigned.zip)
 
-Both downloads are unsigned. [Checksums and release notes](
-https://github.com/SoulFlux-Dev/SoulSnip/releases/tag/v0.2.4
-).
+Both downloads are unsigned. [Checksums and release notes](https://github.com/SoulFlux-Dev/SoulSnip/releases/tag/v0.2.4).
 
 ## How to Use
 
