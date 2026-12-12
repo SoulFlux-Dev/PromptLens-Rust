@@ -326,7 +326,7 @@ impl SoulSnipApp {
             session.canvas.bypass_empty_manifest_notes = self.config.bypass_empty_manifest_notes;
         }
         self.settings_notice = Some(if self.shortcuts_restart_pending() {
-            "Settings saved. Restart SoulSnip to activate the saved shortcuts. Current shortcuts remain active.".into()
+            "Settings saved. Restart Soul Snip to activate the saved shortcuts. Current shortcuts remain active.".into()
         } else {
             "Settings saved.".into()
         });
@@ -389,14 +389,14 @@ impl SoulSnipApp {
         self.chrome.topbar.quick_guide_open = false;
     }
 
-    /// Opens the in-app `About SoulSnip` / `Support & Donate` modal surface.
+    /// Opens the in-app `About Soul Snip` / `Support & Donate` modal surface.
     pub fn open_about_dialog(&mut self) {
         self.close_quick_guide();
         self.about_dialog_open = true;
         self.chrome.topbar.about_dialog_open = true;
     }
 
-    /// Closes the in-app `About SoulSnip` / `Support & Donate` modal surface.
+    /// Closes the in-app `About Soul Snip` / `Support & Donate` modal surface.
     pub fn close_about_dialog(&mut self) {
         self.about_dialog_open = false;
         self.chrome.topbar.about_dialog_open = false;
@@ -431,7 +431,7 @@ impl SoulSnipApp {
         }
     }
 
-    /// Confirms keeping SoulSnip running in the system tray on window close, optionally persisting
+    /// Confirms keeping Soul Snip running in the system tray on window close, optionally persisting
     /// `WindowCloseBehavior::KeepRunningInTray` when `remember_choice` is `true`.
     pub fn confirm_keep_running_in_tray(
         &mut self,
@@ -458,7 +458,7 @@ impl SoulSnipApp {
         decision
     }
 
-    /// Confirms quitting SoulSnip completely, stopping background daemons, emitting `ViewportCommand::Close`,
+    /// Confirms quitting Soul Snip completely, stopping background daemons, emitting `ViewportCommand::Close`,
     /// and optionally persisting `WindowCloseBehavior::QuitApplication` when `remember_choice` is `true`.
     pub fn confirm_quit_application(
         &mut self,
@@ -891,22 +891,7 @@ impl SoulSnipApp {
             return;
         }
         let result = (|| {
-            ExportCoordinator::save_review_document(
-                &mut session.canvas,
-                &mut session.review_margin,
-                &self.config,
-                &mut self.clipboard,
-            )?;
-            let (managed_path, bytes) =
-                session.canvas.review_workspace.as_ref().unwrap().active_smart_png()?;
-            session.canvas.last_saved_path = Some(managed_path.clone());
-            session.canvas.last_saved_smart_png = Some(bytes);
-            session.canvas.document_name =
-                session.canvas.review_workspace.as_ref().unwrap().image_name().unwrap_or_else(
-                    || managed_path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
-                );
-            session.canvas.history.mark_saved();
-            session.canvas.is_dirty = false;
+            let managed_path = session.save_review_to_disk(&self.config, &mut self.clipboard)?;
             if let Some(path) = standalone {
                 let mut copy = session.canvas.clone();
                 ExportCoordinator::export_smart_png_with_auto_copy(
@@ -1129,7 +1114,7 @@ impl SoulSnipApp {
                             .min_size(Vec2::new(82.0, 22.0)),
                         )
                         .on_hover_text(
-                            "Open the current screenshot in a separate SoulSnip window (Ctrl+Shift+N)",
+                            "Open the current screenshot in a separate Soul Snip window (Ctrl+Shift+N)",
                         );
                     self.tabs.last_new_window_button_rect = Some(new_win_resp.rect);
                     self.chrome.topbar.interactive_rects.push(new_win_resp.rect);
@@ -1204,7 +1189,7 @@ impl SoulSnipApp {
         self.chrome.topbar.interactive_rects.push(panel_resp.response.rect);
 
         if let Some(close_idx) = close_target {
-            self.tabs.close_tab_at(close_idx, &mut self.chrome, &mut self.config);
+            self.request_tab_close(close_idx);
         } else if let Some(target_idx) = switch_target {
             self.tabs.switch_to_tab(target_idx, &mut self.chrome, &mut self.config);
         } else if new_tab_clicked {
@@ -1553,7 +1538,7 @@ impl SoulSnipApp {
             CentralPanel::default().frame(canvas_frame).show(ui, |ui| {
                 let session = self.tabs.active_session_mut();
                 // Sync the persistent last-selected comment box (`None` = Image Overview) before
-                // canvas pointer interactions so Point, Arrow, Line, and Step auto-insert into it.
+                // canvas pointer interactions so Point, Arrow, Line, Step, and Text use that target.
                 session.canvas.active_comment_target_id =
                     session.review_margin.resolved_comment_target(&session.canvas);
                 // Only additions made during this pointer-driven canvas render hand off to comments.
@@ -1612,7 +1597,7 @@ impl SoulSnipApp {
             // In-app Quick Guide modal overlay
             self.render_quick_guide_modal(ctx, &palette);
 
-            // Air-gap-safe About SoulSnip & Support/Donate modal overlay
+            // Air-gap-safe About Soul Snip & Support/Donate modal overlay
             self.render_about_support_modal(ctx, &palette);
 
             // Window close Keep Running / Quit confirmation modal overlay

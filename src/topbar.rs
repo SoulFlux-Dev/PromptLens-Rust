@@ -809,7 +809,7 @@ fn raw_menu_entries_for_with_config(
                         "Open Window After Capture: Off".to_owned()
                     },
                     shortcut: None,
-                    tooltip: Some("Toggles whether the SoulSnip window opens after finishing a hotkey snip or stays in the background".to_owned()),
+                    tooltip: Some("Toggles whether the Soul Snip window opens after finishing a hotkey snip or stays in the background".to_owned()),
                     command: TopBarCommand::ToggleOpenWindowAfterCapture,
                     enabled: true,
                 },
@@ -818,7 +818,7 @@ fn raw_menu_entries_for_with_config(
                         config.window_close_behavior,
                     ),
                     shortcut: None,
-                    tooltip: Some("Cycles what happens when the Studio window is closed: Ask, Keep Running in System Tray, or Quit SoulSnip".to_owned()),
+                    tooltip: Some("Cycles what happens when the Studio window is closed: Ask, Keep Running in System Tray, or Quit Soul Snip".to_owned()),
                     command: TopBarCommand::CycleWindowCloseBehavior,
                     enabled: true,
                 },
@@ -832,7 +832,7 @@ fn raw_menu_entries_for_with_config(
                 MenuEntrySpec {
                     label: "Exit".to_owned(),
                     shortcut: Some("Alt+F4".to_owned()),
-                    tooltip: Some("Closes SoulSnip".to_owned()),
+                    tooltip: Some("Closes Soul Snip".to_owned()),
                     command: TopBarCommand::ExitApp,
                     enabled: true,
                 },
@@ -1005,7 +1005,7 @@ fn raw_menu_entries_for_with_config(
             MenuEntrySpec {
                 label: "Open In New Window".to_owned(),
                 shortcut: None,
-                tooltip: Some("Opens the current document in a new SoulSnip window".to_owned()),
+                tooltip: Some("Opens the current document in a new Soul Snip window".to_owned()),
                 command: TopBarCommand::OpenInNewWindow,
                 enabled: true,
             },
@@ -1021,10 +1021,10 @@ fn raw_menu_entries_for_with_config(
                 enabled: true,
             },
             MenuEntrySpec {
-                label: "About SoulSnip".to_owned(),
+                label: "About Soul Snip".to_owned(),
                 shortcut: Some("F1".to_owned()),
                 tooltip: Some(
-                    "Displays SoulSnip version, dual license, and security mode information"
+                    "Displays Soul Snip version, dual license, and security mode information"
                         .to_owned(),
                 ),
                 command: TopBarCommand::OpenAboutDialog,
@@ -1034,7 +1034,7 @@ fn raw_menu_entries_for_with_config(
                 label: "Support & Donate".to_owned(),
                 shortcut: None,
                 tooltip: Some(
-                    "Opens the SoulSnip Itch.io support and donation page when not in Air-Gapped Mode"
+                    "Opens the Soul Snip Itch.io support and donation page when not in Air-Gapped Mode"
                         .to_owned(),
                 ),
                 command: TopBarCommand::OpenSupportDonate,
@@ -1387,23 +1387,12 @@ pub fn render_integrated_topbar_with_config(
         min_title_width,
     );
 
-    // 1. Left Cluster: Logo Badge + Menus + Quick Tool Pills (with consolidated Shape and Cut submenus)
+    // 1. Left Cluster: Menus and quick tools
     let left_ui_rect = zones.left_cluster_rect;
     let mut left_ui = ui.new_child(
         egui::UiBuilder::new().max_rect(left_ui_rect).layout(Layout::left_to_right(Align::Center)),
     );
     left_ui.spacing_mut().item_spacing.x = 5.0;
-
-    left_ui.add_space(4.0);
-
-    // Logo Pill
-    let logo_btn = left_ui.add(
-        Button::new(RichText::new("PL").strong().color(palette.accent_primary))
-            .fill(palette.control_hover_bg)
-            .corner_radius(CornerRadius::same(4))
-            .stroke(Stroke::new(1.0, palette.border_stroke)),
-    );
-    state.interactive_rects.push(logo_btn.rect);
 
     left_ui.add_space(4.0);
 

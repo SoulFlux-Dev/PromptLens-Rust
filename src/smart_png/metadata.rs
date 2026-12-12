@@ -132,6 +132,7 @@ pub fn annotation_to_record(item: &AnnotationItem, image_size: Vec2) -> SmartPng
         comment: item.comment.clone(),
         group_id: item.group_id,
         has_comment_box: item.has_comment_box,
+        linked_to_overview: item.linked_to_overview,
     }
 }
 
@@ -201,8 +202,9 @@ pub fn record_to_annotation(record: &SmartPngAnnotationRecord) -> AnnotationItem
         AnnotationKind::Rectangle { rect: Rect::from_two_pos(p0, p1) }
     };
     let [r, g, b, a] = record.color_rgba;
-    let has_comment_box =
-        !matches!(kind, AnnotationKind::Redaction { .. }) && record.has_comment_box;
+    let is_redaction = matches!(kind, AnnotationKind::Redaction { .. });
+    let linked_to_overview = !is_redaction && record.linked_to_overview;
+    let has_comment_box = !is_redaction && !linked_to_overview && record.has_comment_box;
     AnnotationItem {
         id: record.id,
         badge_number: record.badge_number,
@@ -211,8 +213,9 @@ pub fn record_to_annotation(record: &SmartPngAnnotationRecord) -> AnnotationItem
         scale: record.scale.max(0.1),
         color: Color32::from_rgba_unmultiplied(r, g, b, a),
         comment: record.comment.clone(),
-        group_id: record.group_id,
+        group_id: if linked_to_overview { None } else { record.group_id },
         has_comment_box,
+        linked_to_overview,
     }
 }
 
@@ -512,6 +515,9 @@ impl SmartPngMetadata {
                 ",\"has_comment_box\":{}",
                 if ann.has_comment_box { "true" } else { "false" }
             ));
+            if ann.linked_to_overview {
+                out.push_str(",\"linked_to_overview\":true");
+            }
             out.push('}');
         }
         out.push(']');
@@ -790,6 +796,9 @@ impl SmartPngMetadata {
                     comment,
                     group_id,
                     has_comment_box,
+                    linked_to_overview: !is_redaction_kind
+                        && item_obj.get("linked_to_overview").and_then(JsonValue::as_bool)
+                            == Some(true),
                 });
             }
         }

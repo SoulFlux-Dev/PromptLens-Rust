@@ -210,6 +210,10 @@ impl ReviewWorkspace {
         self.root.as_deref()
     }
 
+    pub(crate) fn has_saved_image(&self) -> bool {
+        self.disk_catalog.is_some() && !self.images.is_empty()
+    }
+
     pub fn restore_export_settings(&self, config: &mut SoulSnipConfig) {
         if let Some(image) = self
             .active()
@@ -639,7 +643,7 @@ fn verify_file(
     let actual = read_optional(path)?;
     if actual.as_deref() != expected && !(pending.is_some() && actual.as_deref() == pending) {
         return Err(error(format!(
-            "Conflict: {} changed outside SoulSnip. Preserve the external file before retrying.",
+            "Conflict: {} changed outside Soul Snip. Preserve the external file before retrying.",
             path.display()
         )));
     }

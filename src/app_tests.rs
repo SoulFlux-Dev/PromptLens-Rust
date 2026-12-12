@@ -1157,27 +1157,6 @@ fn ux030_name_field_ctrl_s_and_right_click_delete_require_confirmation() {
     let source = root.join("source.png");
     std::fs::write(&source, b"original source").unwrap();
 
-    fn text_center(app: &mut SoulSnipApp, ctx: &egui::Context, label: &str) -> Pos2 {
-        fn find(shape: &egui::epaint::Shape, label: &str) -> Option<Pos2> {
-            match shape {
-                egui::epaint::Shape::Text(text) if text.galley.text() == label => {
-                    Some(Rect::from_min_size(text.pos, text.galley.size()).center())
-                }
-                egui::epaint::Shape::Vec(shapes) => {
-                    shapes.iter().find_map(|shape| find(shape, label))
-                }
-                _ => None,
-            }
-        }
-        let output = ctx.run_ui(
-            egui::RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1280.0, 800.0))),
-                ..Default::default()
-            },
-            |ui| app.render_ui(ui),
-        );
-        output.shapes.iter().rev().find_map(|shape| find(&shape.shape, label)).expect(label)
-    }
     fn menu(app: &mut SoulSnipApp, ctx: &egui::Context) {
         ux025_frame(app, ctx, vec![]);
         let tab = app.tabs.sessions[0].tab_rect.unwrap();
@@ -1197,23 +1176,26 @@ fn ux030_name_field_ctrl_s_and_right_click_delete_require_confirmation() {
         }
     }
     menu(&mut app, &ctx);
-    let rename = text_center(&mut app, &ctx, "Rename tab...");
+    let rename = ux025_text_center(&mut app, &ctx, "Rename tab...");
     ux025_click(&mut app, &ctx, rename);
     assert!(app.tabs.rename_tab.is_some());
-    let cancel = text_center(&mut app, &ctx, "Cancel");
+    let cancel = ux025_text_center(&mut app, &ctx, "Cancel");
     ux025_click(&mut app, &ctx, cancel);
     assert!(!app.tabs.tab_action_open());
     for cancel_first in [true, false] {
         menu(&mut app, &ctx);
-        let delete = text_center(&mut app, &ctx, "Delete image folder...");
+        let delete = ux025_text_center(&mut app, &ctx, "Delete image folder...");
         ux025_click(&mut app, &ctx, delete);
         assert!(app.tabs.delete_tab.is_some());
         assert!(folder.is_dir());
         // Modal owns Ctrl+W and other underlying editor actions.
         ux025_frame(&mut app, &ctx, vec![ux025_key(egui::Key::W, egui::Modifiers::CTRL)]);
         assert_eq!(app.tabs.canvas.review_workspace.as_ref().unwrap().id, workspace.id);
-        let action =
-            text_center(&mut app, &ctx, if cancel_first { "Cancel" } else { "Delete folder" });
+        let action = ux025_text_center(
+            &mut app,
+            &ctx,
+            if cancel_first { "Cancel" } else { "Delete folder" },
+        );
         ux025_click(&mut app, &ctx, action);
         assert_eq!(folder.exists(), cancel_first);
     }
@@ -1345,6 +1327,140 @@ fn ux030_delete_active_workspace_restores_incoming_export_settings() {
     assert!(app.export_notice.as_deref().unwrap().starts_with("Document saved:"));
     app.execute_quick_copy_export().unwrap();
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn unsaved_tab_close_saves_the_clicked_inactive_capture_only_after_success() {
+    let (mut app, root, ctx) = fix024_fixture();
+    let cached = app.tabs.canvas.export_smart_png("Clipboard.png", false).unwrap();
+    app.tabs.canvas.last_saved_smart_png = Some(cached);
+    let target = app.tabs.active_tab_id();
+    let kept = app.tabs.open_new_blank_tab(None, &mut app.chrome, &mut app.config);
+    app.tabs.canvas.update_overview_notes("Notes on the active tab");
+    let click_x = |app: &mut SoulSnipApp| {
+        ux025_frame(app, &ctx, vec![]);
+        let close = app.tabs.sessions[0].close_button_rect.unwrap().center();
+        ux025_click(app, &ctx, close);
+        assert_eq!(app.tabs.unsaved_close_tab, Some(target));
+        assert_eq!(app.tabs.active_tab_id(), kept);
+    };
+    click_x(&mut app);
+    let cancel = ux025_text_center(&mut app, &ctx, "Cancel");
+    ux025_click(&mut app, &ctx, cancel);
+    assert!(!app.tabs.tab_action_open());
+    assert_eq!(app.tabs.len(), 2);
+
+    click_x(&mut app);
+    let save_directory = app.config.save_directory.clone();
+    let blocked = root.join("blocked");
+    std::fs::write(&blocked, b"existing file").unwrap();
+    app.config.save_directory = blocked;
+    let save = ux025_text_center(&mut app, &ctx, "Save");
+    ux025_click(&mut app, &ctx, save);
+    assert_eq!(app.tabs.unsaved_close_tab, Some(target));
+    assert_eq!(app.tabs.len(), 2);
+    assert_eq!(app.tabs.sessions[0].canvas.overview_notes, "Review the layout");
+    assert!(app.tabs.tab_action_error.as_deref().unwrap().starts_with("Save failed:"));
+
+    app.config.save_directory = save_directory;
+    let save = ux025_text_center(&mut app, &ctx, "Save");
+    ux025_click(&mut app, &ctx, save);
+    assert!(!app.tabs.tab_action_open());
+    assert_eq!(app.tabs.len(), 1);
+    assert_eq!(app.tabs.active_tab_id(), kept);
+    assert_eq!(app.tabs.canvas.overview_notes, "Notes on the active tab");
+    let notice = app.export_notice.as_deref().unwrap();
+    let path = std::path::Path::new(notice.strip_prefix("Document saved: ").unwrap());
+    let mut reopened = CanvasState::default();
+    reopened.import_smart_png_from_file(path).unwrap();
+    assert_eq!(reopened.overview_notes, "Review the layout");
+    assert_eq!(reopened.raster.image_data.size, [32, 24]);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn unsaved_tab_close_deletes_the_capture_and_saved_images_close_without_a_prompt() {
+    let (mut app, root, ctx) = fix024_fixture();
+    app.tabs.canvas.load_captured_image(egui::ColorImage::filled([32, 24], Color32::BLUE), None);
+    app.tabs.active_session_mut().has_user_content = true;
+    ux025_frame(&mut app, &ctx, vec![]);
+    app.request_tab_close(0);
+    assert_eq!(app.tabs.unsaved_close_tab, Some(app.tabs.active_tab_id()));
+    ux025_frame(&mut app, &ctx, vec![]);
+    let delete = ux025_text_center(&mut app, &ctx, "Delete");
+    ux025_click(&mut app, &ctx, delete);
+    assert!(!app.tabs.tab_action_open());
+    assert!(!app.tabs.active_tab_is_populated());
+    assert!(!app.config.save_directory.exists());
+
+    app.tabs.canvas.load_captured_image(egui::ColorImage::filled([32, 24], Color32::BLUE), None);
+    app.tabs.active_session_mut().has_user_content = true;
+    let copied = app.execute_quick_copy_export().unwrap();
+    assert!(copied.saved_png_path.is_file());
+    assert!(app.tabs.canvas.last_saved_path.is_none());
+    app.request_tab_close(0);
+    assert!(!app.tabs.tab_action_open());
+    assert!(!app.tabs.active_tab_is_populated());
+    assert!(copied.saved_png_path.is_file());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn unsaved_tab_close_active_save_button_keeps_pointer_input_out_of_canvas() {
+    let (mut app, root, ctx) = fix024_fixture();
+    ux025_frame(&mut app, &ctx, vec![]);
+    let close = app.tabs.active_session().close_button_rect.unwrap().center();
+    ux025_click(&mut app, &ctx, close);
+    let save = ux025_text_center(&mut app, &ctx, "Save");
+    assert!(app.tabs.canvas.viewport.last_viewport_rect.unwrap().contains(save));
+    ux025_frame(
+        &mut app,
+        &ctx,
+        vec![
+            egui::Event::PointerMoved(save),
+            egui::Event::PointerButton {
+                pos: save,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+    );
+    assert!(app.tabs.canvas.drag_mode.is_none());
+    ux025_frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerButton {
+            pos: save,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }],
+    );
+    assert!(!app.tabs.tab_action_open());
+    assert!(!app.tabs.active_tab_is_populated());
+    assert!(app.export_notice.as_deref().unwrap().starts_with("Document saved: "));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+fn ux025_text_center(app: &mut SoulSnipApp, ctx: &egui::Context, label: &str) -> Pos2 {
+    fn find(shape: &egui::epaint::Shape, label: &str) -> Option<Pos2> {
+        match shape {
+            egui::epaint::Shape::Text(text) if text.galley.text() == label => {
+                Some(Rect::from_min_size(text.pos, text.galley.size()).center())
+            }
+            egui::epaint::Shape::Vec(shapes) => shapes.iter().find_map(|shape| find(shape, label)),
+            _ => None,
+        }
+    }
+    let output = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1280.0, 800.0))),
+            ..Default::default()
+        },
+        |ui| app.render_ui(ui),
+    );
+    output.shapes.iter().rev().find_map(|shape| find(&shape.shape, label)).expect(label)
 }
 
 fn ux025_frame(app: &mut SoulSnipApp, ctx: &egui::Context, events: Vec<egui::Event>) {
@@ -1713,6 +1829,99 @@ fn ux024_key(key: egui::Key) -> egui::Event {
         pressed: true,
         repeat: false,
         modifiers: egui::Modifiers::NONE,
+    }
+}
+
+#[test]
+fn overview_links_add_selected_button_and_point_placement() {
+    let ctx = egui::Context::default();
+    let mut app = SoulSnipApp::default();
+    app.chrome.topbar.review_margin_open = true;
+    let rectangle = app.tabs.canvas.add_rectangle(Pos2::new(30.0, 40.0), Pos2::new(200.0, 180.0));
+    app.tabs.canvas.update_annotation_comment(rectangle, "Move this down");
+    let frame = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0))),
+            ..Default::default()
+        },
+        |ui| app.render_ui(ui),
+    );
+    let button = frame
+        .shapes
+        .iter()
+        .find_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(text) if text.galley.text() == "Add selected to Overview" => {
+                Some(text.visual_bounding_rect().center())
+            }
+            _ => None,
+        })
+        .expect("Overview link button");
+    let modifiers = egui::Modifiers::NONE;
+    ux024_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(button)], modifiers);
+    for pressed in [true, false] {
+        ux024_frame(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerButton {
+                pos: button,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers,
+            }],
+            modifiers,
+        );
+    }
+    assert!(app.tabs.canvas.scene.annotations[0].is_overview_reference());
+    assert_eq!(app.tabs.canvas.overview_notes, "Move this down");
+    ux024_create_with_pointer(&mut app, &ctx, CanvasTool::PointOfInterest, modifiers);
+    assert_eq!(app.tabs.canvas.scene.annotations.len(), 2);
+    assert!(app.tabs.canvas.scene.annotations.iter().all(|item| item.is_overview_reference()));
+    assert_eq!(app.tabs.canvas.overview_notes, "Move this down");
+    assert!(app.tabs.review_margin.layout.card_screen_rects.is_empty());
+}
+
+#[test]
+fn point_step_and_text_reuse_the_selected_comment_editor() {
+    for tool in [CanvasTool::PointOfInterest, CanvasTool::StepSequence, CanvasTool::TextCallout] {
+        for independently_attached in [false, true] {
+            let ctx = egui::Context::default();
+            let mut app = SoulSnipApp::default();
+            app.chrome.topbar.review_margin_open = true;
+            let session = app.tabs.active_session_mut();
+            let target = if independently_attached {
+                let point = session.canvas.add_point_of_interest(Pos2::new(25.0, 25.0));
+                session
+                    .canvas
+                    .add_comment_box(crate::canvas::CanvasContextMenuTarget::Annotation(point))
+                    .unwrap()
+            } else {
+                session.canvas.add_rectangle(Pos2::new(15.0, 15.0), Pos2::new(45.0, 45.0))
+            };
+            assert!(session.canvas.update_annotation_comment(target, "First"));
+            assert!(session.review_margin.apply_action(
+                crate::review_margin::ReviewMarginAction::SelectCard(target),
+                &mut session.canvas,
+            ));
+
+            ux024_create_with_pointer(&mut app, &ctx, tool, egui::Modifiers::NONE);
+            let tag = app.tabs.canvas.scene.annotations.last().unwrap().marker_tag();
+            assert_eq!(app.tabs.review_margin.pending_comment_focus_id, Some(target));
+            assert!(app.tabs.canvas.active_callout_editor_id.is_none());
+            assert!(app.tabs.canvas.overview_notes.is_empty());
+            ux024_frame(
+                &mut app,
+                &ctx,
+                vec![egui::Event::Text(" next".into())],
+                egui::Modifiers::NONE,
+            );
+            let review_items = app.tabs.canvas.review_annotations();
+            let groups =
+                crate::canvas::AnnotationScene::build_consolidated_review_groups(&review_items);
+            assert_eq!(groups.len(), 1);
+            assert_eq!(app.tabs.canvas.review_comment_count(), 1);
+            assert_eq!(groups[0].primary_item().id, target);
+            assert_eq!(groups[0].comment, format!("First {tag} next"));
+        }
     }
 }
 
@@ -3293,7 +3502,7 @@ fn headless_clipboard_pipeline_auto_copy_on_save_and_portable_config_roundtrip()
 }
 
 #[test]
-fn headless_air_gapped_security_tray_single_click_capture_and_inno_setup_lifecycle() {
+fn headless_air_gapped_security_tray_editor_and_inno_setup_lifecycle() {
     let temp_dir =
         std::env::temp_dir().join(format!("soulsnip_app_plrust022_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&temp_dir);
@@ -3310,10 +3519,8 @@ fn headless_air_gapped_security_tray_single_click_capture_and_inno_setup_lifecyc
         .expect("SoulSnipApp initialization from installed root must succeed");
 
     assert!(app.config.air_gapped_mode);
-    assert!(!app.config.single_click_tray_capture);
     assert!(app.security_guard.is_air_gapped());
     assert!(app.tray_daemon.air_gapped_mode);
-    assert!(!app.tray_daemon.single_click_capture_enabled);
 
     // 2. Verify the cooperative offline policy without claiming OS network isolation.
     let sec_rcpt = crate::security::verify_air_gap_policy(&mut app.security_guard);
@@ -3323,7 +3530,7 @@ fn headless_air_gapped_security_tray_single_click_capture_and_inno_setup_lifecyc
     assert_eq!(sec_rcpt.blocked_socket_attempts, 3);
     assert_eq!(sec_rcpt.blocked_url_attempts, 1);
 
-    // 3. Default single left-click opens SoulSnip Studio; enabling SingleClickTrayCapture triggers region snip
+    // 3. Left-click restores the editor from the tray.
     app.chrome.state.is_minimized = true;
     app.tray_daemon.studio_parked_in_tray = true;
     let default_click_action = app.handle_tray_click(
@@ -3335,27 +3542,6 @@ fn headless_air_gapped_security_tray_single_click_capture_and_inno_setup_lifecyc
     assert_eq!(default_click_action, crate::tray::TrayDaemonAction::RestoreStudioWindow);
     assert!(!app.tray_daemon.studio_parked_in_tray);
     assert!(!app.snip_overlay.is_active());
-
-    app.apply_tray_daemon_action(
-        &ctx,
-        crate::tray::TrayDaemonAction::SingleClickCaptureUpdated(true),
-    );
-    let tray_action = app.handle_tray_click(
-        &ctx,
-        crate::tray::TrayClickKind::SingleLeftClick,
-        false,
-        [1840, 1050],
-    );
-    assert_eq!(
-        tray_action,
-        crate::tray::TrayDaemonAction::BeginRegionSnip {
-            routing_target: CaptureRoutingTarget::AnnotateInStudio,
-        }
-    );
-    assert!(
-        app.snip_overlay.is_active(),
-        "When SingleClickTrayCapture=true, single left-click on tray icon activates snip overlay"
-    );
 
     let raw_input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(
@@ -3537,35 +3723,21 @@ fn ux029_headless_toolbar_note_point_dropdowns_and_shape_only_auto_comments() {
         ux024_create_with_pointer(&mut app, &ctx, tool, egui::Modifiers::NONE);
         let id = app.tabs.canvas.scene.selected_id.expect("pointer creates annotation");
         let note = matches!(tool, CanvasTool::Rectangle | CanvasTool::Ellipse);
-        let auto_ref = matches!(
-            tool,
-            CanvasTool::Line
-                | CanvasTool::Arrow
-                | CanvasTool::PointOfInterest
-                | CanvasTool::StepSequence
-        );
+        let auto_ref = !note;
         assert_eq!(app.tabs.canvas.scene.annotations[0].has_comment_box, note, "{tool:?}");
         assert_eq!(app.chrome.topbar.review_margin_open, note || auto_ref, "{tool:?}");
         assert_eq!(app.tabs.review_margin.pending_comment_focus_id, note.then_some(id), "{tool:?}");
         assert_eq!(app.tabs.review_margin.pending_overview_focus, auto_ref, "{tool:?}");
-        if tool == CanvasTool::TextCallout {
-            assert_eq!(app.tabs.canvas.active_callout_editor_id, Some(id));
-            assert_eq!(
-                ctx.memory(|m| m.focused()),
-                Some(egui::Id::new(("soulsnip_canvas_text_callout_editor", id)))
-            );
+        if auto_ref {
+            assert!(app.tabs.canvas.scene.annotations[0].is_overview_reference());
+            assert!(app.tabs.canvas.active_callout_editor_id.is_none());
             ux024_frame(
                 &mut app,
                 &ctx,
-                vec![egui::Event::Text("canvas text".into())],
+                vec![egui::Event::Text("Overview text".into())],
                 egui::Modifiers::NONE,
             );
-            assert_eq!(app.tabs.canvas.scene.annotations[0].comment, "canvas text");
-            assert_eq!(
-                ctx.memory(|m| m.focused()),
-                Some(egui::Id::new(("soulsnip_canvas_text_callout_editor", id)))
-            );
-            assert!(!app.tabs.canvas.scene.annotations[0].has_comment_box);
+            assert_eq!(app.tabs.canvas.overview_notes, "Overview text");
         }
         if !note {
             assert!(
@@ -3926,11 +4098,14 @@ fn headless_multi_tab_screenshots_preserve_existing_tabs_and_switch_cleanly() {
     assert!(handoff_path.is_file());
     let _ = std::fs::remove_file(&handoff_path);
 
-    // 7. Close active Tab #3 via TopBarCommand::CloseActiveTab (Ctrl+W) -> returns to Tab #2 with 2 tabs remaining
+    // 7. Close active Tab #3 via TopBarCommand::CloseActiveTab (Ctrl+W) and confirm Delete.
     app.chrome.topbar.apply_command(TopBarCommand::CloseActiveTab);
     let _ = ctx.run_ui(raw_input, |ui| {
         app.render_ui(ui);
     });
+    assert_eq!(app.tabs.len(), 3);
+    let delete = ux025_text_center(&mut app, &ctx, "Delete");
+    ux025_click(&mut app, &ctx, delete);
     assert_eq!(app.tabs.len(), 2);
     assert_eq!(app.tabs.active_tab_index, 1);
     assert_eq!(app.tabs.canvas.raster.image_data.size, [900, 520]);
@@ -4135,7 +4310,7 @@ fn headless_unfocused_and_minimized_os_global_hotkey_capture_across_all_modes() 
     let mut app = SoulSnipApp::default();
     app.hotkey_daemon.monitors = crate::capture::DesktopTopology::default_workstation_monitors();
 
-    // Simulate SoulSnip running unfocused and minimized to the system tray while another app is active
+    // Simulate Soul Snip running unfocused and minimized to the system tray while another app is active
     app.chrome.state.is_focused = false;
     app.chrome.state.is_minimized = true;
     // Even if a text editor had focus before minimizing/unfocusing, OS global hotkeys must still fire
@@ -4153,7 +4328,7 @@ fn headless_unfocused_and_minimized_os_global_hotkey_capture_across_all_modes() 
     );
     assert!(
         app.chrome.state.is_minimized,
-        "Pressing F9 while minimized must keep the main SoulSnip window in the background during snipping"
+        "Pressing F9 while minimized must keep the main Soul Snip window in the background during snipping"
     );
     app.snip_overlay.consume_escape();
 
@@ -4716,7 +4891,7 @@ fn feat007_hotkey_capture_stays_in_background_by_default_and_opens_after_snip_wh
         "Open: Off"
     );
 
-    // Simulate SoulSnip running minimized and unfocused in the background
+    // Simulate Soul Snip running minimized and unfocused in the background
     app.chrome.state.is_minimized = true;
     app.chrome.state.is_focused = false;
 
@@ -4727,7 +4902,7 @@ fn feat007_hotkey_capture_stays_in_background_by_default_and_opens_after_snip_wh
     assert!(app.snip_overlay.is_active());
     assert!(
         app.chrome.state.is_minimized && !app.chrome.state.is_focused,
-        "Main SoulSnip window must stay minimized and unfocused when capture hotkey is pressed"
+        "Main Soul Snip window must stay minimized and unfocused when capture hotkey is pressed"
     );
 
     // 3. Cancel snip -> main window stays minimized and unfocused
@@ -4763,7 +4938,7 @@ fn feat007_hotkey_capture_stays_in_background_by_default_and_opens_after_snip_wh
     );
     assert!(
         app.chrome.state.is_minimized && !app.chrome.state.is_focused,
-        "When open_window_after_capture is false, SoulSnip window must remain in background after snip finishes"
+        "When open_window_after_capture is false, Soul Snip window must remain in background after snip finishes"
     );
 
     // 5. Toggle Open: On via ReviewMarginAction::ToggleOpenWindowAfterCapture on canonical SoulSnipConfig
@@ -4829,39 +5004,54 @@ fn feat007_hotkey_capture_stays_in_background_by_default_and_opens_after_snip_wh
     assert_eq!(app.tabs.canvas.raster.image_data.size, [480, 300]);
     assert!(
         !app.chrome.state.is_minimized && app.chrome.state.is_focused,
-        "When open_window_after_capture is true, SoulSnip window must restore and focus after SnipOverlayOutcome::Committed"
+        "When open_window_after_capture is true, Soul Snip window must restore and focus after SnipOverlayOutcome::Committed"
     );
 }
 
 #[test]
-fn tray_tool_parks_on_minimize_captures_while_parked_and_restores_on_tray_action() {
+fn tray_left_click_restores_editor_with_latest_captures() {
     let ctx = egui::Context::default();
     let mut app = SoulSnipApp::default();
-    app.hotkey_daemon.monitors = crate::capture::DesktopTopology::default_workstation_monitors();
-
-    // 1. Default single left-click on tray icon restores and focuses Studio window
+    app.config.open_window_after_capture = false;
     app.chrome.state.is_minimized = true;
     app.chrome.state.is_focused = false;
     app.tray_daemon.studio_parked_in_tray = true;
-    app.handle_tray_click(&ctx, TrayClickKind::SingleLeftClick, false, [1850, 1050]);
+
+    for (color, routing_target) in [
+        (Color32::RED, CaptureRoutingTarget::AnnotateInStudio),
+        (Color32::GREEN, CaptureRoutingTarget::QuickCopyClipboard),
+    ] {
+        app.apply_snip_outcome(
+            &ctx,
+            SnipOverlayOutcome::Committed {
+                cropped_image: egui::ColorImage::filled([12, 9], color),
+                region: crate::capture::CropRegion {
+                    x: 0,
+                    y: 0,
+                    width: 12,
+                    height: 9,
+                    monitor_id: Some(1),
+                },
+                routing_target,
+            },
+        );
+    }
+    app.tabs.canvas.update_overview_notes("Unsaved work");
+    let active = app.tabs.active_tab_id();
+    assert!(app.tray_daemon.studio_parked_in_tray);
+    assert_eq!(
+        app.handle_tray_click(&ctx, TrayClickKind::SingleLeftClick, false, [1850, 1050]),
+        TrayDaemonAction::RestoreStudioWindow
+    );
     assert!(!app.tray_daemon.studio_parked_in_tray);
     assert!(!app.chrome.state.is_minimized);
     assert!(app.chrome.state.is_focused);
-
-    // 2. When single_click_capture_enabled is active, pre-capture background snapshot from worker thread is consumed by begin_session
-    app.apply_tray_daemon_action(&ctx, TrayDaemonAction::SingleClickCaptureUpdated(true));
-    crate::capture::Win32StudioWindowController::prepare_background_capture_from_worker();
-    app.handle_tray_click(&ctx, TrayClickKind::SingleLeftClick, false, [1850, 1050]);
-    assert!(
-        app.snip_overlay.is_active(),
-        "When SingleClickTrayCapture is enabled, single left-click starts snip session even while minimized/parked"
-    );
-    assert!(
-        crate::capture::Win32StudioWindowController::take_pre_captured_background_snapshot()
-            .is_none(),
-        "Pre-captured t=0 background snapshot must be consumed by begin_session"
-    );
-    app.apply_snip_outcome(&ctx, SnipOverlayOutcome::Cancelled);
+    assert!(!app.snip_overlay.is_active());
+    assert_eq!(app.tabs.len(), 2);
+    assert_eq!(app.tabs.active_tab_id(), active);
+    assert_eq!(app.tabs.canvas.bake_redacted_image().pixels[0], Color32::GREEN);
+    assert_eq!(app.tabs.sessions[0].canvas.bake_redacted_image().pixels[0], Color32::RED);
+    assert_eq!(app.tabs.canvas.overview_notes, "Unsaved work");
 }
 
 #[test]
@@ -5020,7 +5210,7 @@ fn rel002_about_and_support_donate_flow_is_air_gap_safe() {
     assert!(!app.about_dialog_open);
     assert!(app.last_about_dialog_rect.is_none());
 
-    // 1. Press F1 -> opens About SoulSnip modal and populates modal & button rects
+    // 1. Press F1 -> opens About Soul Snip modal and populates modal & button rects
     let raw_f1 = egui::RawInput {
         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0))),
         events: vec![egui::Event::Key {

@@ -1,8 +1,8 @@
-# SoulSnip 0.2.4
+# Soul Snip 0.2.4
 
-I'm Kris from SoulFlux Studios. I built SoulSnip to make screenshots and visual feedback easier to share without a bunch of extra steps.
+I'm Kris from SoulFlux Studios. I built Soul Snip to make screenshots and visual feedback easier to share without a bunch of extra steps.
 
-Grab part of your screen, mark what needs attention, type a note or record a quick voice memo, and share it with a teammate or an AI assistant. SoulSnip is free to use, with optional tips on itch.io if it saves you time.
+Grab part of your screen, mark what needs attention, type a note or record a quick voice memo, and share it with a teammate or an AI assistant. Soul Snip is free to use, with optional tips on itch.io if it saves you time.
 
 ## How to Use
 
@@ -41,7 +41,7 @@ Smart PNG stores editable state in the `SmartCapture:State` metadata chunk. Wind
 
 ## Support & License
 
-SoulSnip on itch.io: https://kynous.itch.io/soulsnip
+Soul Snip on itch.io: https://kynous.itch.io/soulsnip
 
 Made by [SoulFlux Studios](https://soulflux.io/). You can also follow my game,
 [Whisper of the Divine](https://soulflux.io/wotd/).
@@ -61,7 +61,7 @@ screen capture, global capture shortcuts, and tray residency are Windows feature
 
 ## Architecture
 
-SoulSnip is a single-binary Rust desktop application built on `eframe`/`egui`:
+Soul Snip is a single-binary Rust desktop application built on `eframe`/`egui`:
 
 - `src/app/` and `src/app.rs`: window lifecycle, multi-tab sessions, settings, modals, and shortcut/command dispatch.
 - `src/capture/`: multi-monitor GDI screen capture, window snapping, magnifier loupe, scrolling capture stitcher, global hotkey daemon, and snip overlay.

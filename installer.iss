@@ -4,7 +4,7 @@
 ; an optional AirGappedMode=true installation preset,
 ; and an optional self-contained Portable Mode .portable marker.
 
-#define MyAppName "SoulSnip"
+#define MyAppName "Soul Snip"
 #define MyAppVersion "0.2.4"
 #define MyAppPublisher "SoulFlux Studios"
 #define MyAppExeName "soulsnip.exe"
@@ -33,7 +33,7 @@ WizardStyle=modern
 UninstallDisplayIcon={app}\{#MyAppExeName}
 VersionInfoVersion=0.2.4.0
 VersionInfoCompany={#MyAppPublisher}
-VersionInfoDescription=SoulSnip screen capture and annotation tool
+VersionInfoDescription=Soul Snip screen capture and annotation tool
 VersionInfoProductName={#MyAppName}
 VersionInfoProductVersion=0.2.4.0
 VersionInfoCopyright=Copyright (c) 2026 SoulFlux Studios. MIT OR Apache-2.0 License.

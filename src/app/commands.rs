@@ -106,6 +106,7 @@ impl SoulSnipApp {
                 }
             }
             TrayDaemonAction::RestoreStudioWindow => {
+                self.snip_overlay.consume_escape();
                 let _ = Win32StudioWindowController::restore_and_focus_viewport(
                     ctx,
                     &mut self.chrome.state,
@@ -139,10 +140,6 @@ impl SoulSnipApp {
                 self.security_guard.set_air_gapped(enabled);
                 self.sync_tray_runtime_config();
             }
-            TrayDaemonAction::SingleClickCaptureUpdated(enabled) => {
-                self.config.single_click_tray_capture = enabled;
-                self.persist_quick_export_config();
-            }
             TrayDaemonAction::OpenWindowAfterCaptureUpdated(enabled) => {
                 self.config.open_window_after_capture = enabled;
                 self.persist_quick_export_config();
@@ -168,7 +165,7 @@ impl SoulSnipApp {
                 self.hotkey_daemon.config.default_target = self.config.default_capture_target;
                 if self.shortcuts_restart_pending() {
                     self.settings_notice =
-                        Some("Restart SoulSnip to activate the saved shortcuts.".into());
+                        Some("Restart Soul Snip to activate the saved shortcuts.".into());
                 }
                 self.sync_tray_runtime_config();
                 self.tray_daemon.sync_from_hotkey_daemon(&self.hotkey_daemon);
@@ -309,7 +306,7 @@ impl SoulSnipApp {
 
     /// Polls pending OS-level Win32 global hotkey events from `self.hotkey_daemon` and system tray
     /// events from `self.tray_daemon`, dispatching them into capture and studio actions,
-    /// firing even when the SoulSnip window is unfocused, minimized, or parked in the system tray
+    /// firing even when the Soul Snip window is unfocused, minimized, or parked in the system tray
     /// while respecting when a modal dialog or focused in-app text editor is active.
     pub fn poll_and_dispatch_global_hotkeys(
         &mut self,
@@ -395,7 +392,7 @@ impl SoulSnipApp {
 
     /// Ingests a committed snip outcome into the studio canvas (preserving any already-populated tab by
     /// opening a new tab automatically), resets the active tool to `CanvasTool::Select`, and either keeps
-    /// the SoulSnip window in the background with auto-clipboard copy (`open_window_after_capture == false`)
+    /// the Soul Snip window in the background with auto-clipboard copy (`open_window_after_capture == false`)
     /// or restores and focuses the studio window after the snip completes
     /// (`open_window_after_capture == true`).
     pub fn apply_snip_outcome(&mut self, ctx: &egui::Context, outcome: SnipOverlayOutcome) {
@@ -843,7 +840,7 @@ impl SoulSnipApp {
                 );
             }
             TopBarCommand::CloseActiveTab => {
-                self.tabs.close_active_tab(&mut self.chrome, &mut self.config);
+                self.request_tab_close(self.tabs.active_tab_index);
             }
             TopBarCommand::NextTab => {
                 self.tabs.next_tab(&mut self.chrome, &mut self.config);
@@ -916,7 +913,7 @@ impl SoulSnipApp {
             if ctx.input(|i| i.viewport().close_requested()) {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 if let Some(dialog) = &mut self.settings {
-                    dialog.error = Some("Save or cancel Settings before closing SoulSnip.".into());
+                    dialog.error = Some("Save or cancel Settings before closing Soul Snip.".into());
                 }
             }
             let _ = self.poll_and_dispatch_global_hotkeys(ctx);
@@ -928,6 +925,10 @@ impl SoulSnipApp {
             return;
         }
         if ctx.input(|i| i.viewport().close_requested()) && !self.close_confirmed_quit {
+            if self.tabs.unsaved_close_tab.is_some() {
+                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+                return;
+            }
             self.tabs.rename_tab = None;
             self.tabs.delete_tab = None;
             self.request_window_close(ctx);

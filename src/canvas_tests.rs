@@ -691,6 +691,7 @@ fn effective_stroke_and_selection_bounds_scale_proportionally_per_bvy_ui_012() {
         comment: String::new(),
         group_id: None,
         has_comment_box: false,
+        linked_to_overview: false,
     };
 
     let bounds_1x = annotation_screen_bounds(

@@ -43,7 +43,7 @@ fn with_clipboard<T>(
         .lock()
         .map_err(|_| ClipboardError::NativeError("Clipboard owner lock is poisoned".into()))?;
     if owner.shutting_down {
-        return Err(ClipboardError::NativeError("SoulSnip is shutting down".into()));
+        return Err(ClipboardError::NativeError("Soul Snip is shutting down".into()));
     }
     // A failed initialization stays retryable, for example after a display reconnect.
     if owner.clipboard.is_none() {

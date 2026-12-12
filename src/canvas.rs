@@ -9,10 +9,13 @@ mod comment_cards;
 mod geometry;
 mod interaction;
 mod merge;
+mod overview;
 mod raster;
 mod render;
 mod resize;
 mod viewport;
+
+use overview::ReferencePlacement;
 
 pub use comment_attachments::{AttachedComment, FlattenedImageTarget};
 pub use geometry::{
@@ -376,12 +379,13 @@ pub struct AnnotationItem {
     pub comment: String,
     pub group_id: Option<AnnotationId>,
     pub has_comment_box: bool,
+    pub linked_to_overview: bool,
 }
 
 impl AnnotationItem {
     /// Canonical card-membership predicate, owned by the annotation state.
     pub fn is_review_margin_annotation(&self) -> bool {
-        self.has_comment_box && !matches!(self.kind, AnnotationKind::Redaction { .. })
+        self.has_comment_box && !self.linked_to_overview && self.can_link_to_overview()
     }
 
     /// Returns the bracketed marker tag for this annotation (`[#1]`, `[P1]`, `[S1]`, `[B1]`, `[T1]`, or `[R1]`).
@@ -2047,8 +2051,9 @@ impl CanvasState {
             comment: String::new(),
             group_id: None,
             has_comment_box: false,
+            linked_to_overview: false,
         };
-        self.commit_added_review_annotation(item, false, false)
+        self.commit_added_review_annotation(item, false, ReferencePlacement::Standalone)
     }
 
     /// Shift-adds a rectangle annotation into the newly created or currently selected annotation group.
@@ -2075,8 +2080,9 @@ impl CanvasState {
             comment: String::new(),
             group_id: None,
             has_comment_box: false,
+            linked_to_overview: false,
         };
-        self.commit_added_review_annotation(item, false, false)
+        self.commit_added_review_annotation(item, false, ReferencePlacement::Standalone)
     }
 
     /// Shift-adds an ellipse annotation into the newly created or currently selected annotation group.
@@ -2094,50 +2100,42 @@ impl CanvasState {
                 | AnnotationKind::Arrow { .. }
                 | AnnotationKind::Line { .. }
                 | AnnotationKind::StepSequence { .. }
+                | AnnotationKind::TextCallout { .. }
         )
     }
 
-    /// Appends an annotation's badge reference token (e.g. `[P1]`, `[S1]`, `[#2]`) into an
-    /// `AttachedComment` (when `target` matches one) or the pinned Image Overview notes (`target == None`).
+    /// Appends a badge token to an independently attached comment.
     fn append_inline_token_to_comment(
         &mut self,
         annotation_id: AnnotationId,
-        target: Option<AnnotationId>,
+        target: AnnotationId,
     ) {
         let Some(tag) =
             self.scene.annotations.iter().find(|a| a.id == annotation_id).map(|a| a.marker_tag())
         else {
             return;
         };
-        if let Some(target_id) = target {
-            if let Some(mut note) = self.attached_comment(target_id).cloned() {
-                if note.text.ends_with(|c: char| !c.is_whitespace()) {
-                    note.text.push(' ');
-                }
-                note.text.push_str(&tag);
-                self.change_attached_comment(target_id, Some(note));
-            }
+        let Some(mut note) = self.attached_comment(target).cloned() else {
             return;
+        };
+        if note.text.ends_with(|c: char| !c.is_whitespace()) {
+            note.text.push(' ');
         }
-        let mut next = self.overview_notes.clone();
-        if next.ends_with(|c: char| !c.is_whitespace()) {
-            next.push(' ');
-        }
-        next.push_str(&tag);
-        self.update_overview_notes(next);
+        note.text.push_str(&tag);
+        self.change_attached_comment(target, Some(note));
     }
 
     /// Adds a straight line annotation from `start_doc` to `end_doc` in document coordinates,
     /// pushes `AddAnnotation` to history, and returns its `AnnotationId`.
     pub fn add_line(&mut self, start_doc: Pos2, end_doc: Pos2) -> AnnotationId {
-        self.add_line_inner(start_doc, end_doc, false)
+        self.add_line_inner(start_doc, end_doc, ReferencePlacement::Standalone)
     }
 
     fn add_line_inner(
         &mut self,
         start_doc: Pos2,
         end_doc: Pos2,
-        inline_token: bool,
+        placement: ReferencePlacement,
     ) -> AnnotationId {
         let id = self.scene.next_annotation_id;
         self.scene.next_annotation_id = self.scene.next_annotation_id.saturating_add(1);
@@ -2153,8 +2151,9 @@ impl CanvasState {
             comment: String::new(),
             group_id: None,
             has_comment_box: false,
+            linked_to_overview: false,
         };
-        self.commit_added_review_annotation(item, false, inline_token)
+        self.commit_added_review_annotation(item, false, placement)
     }
 
     /// Shift-adds a straight line annotation into the newly created or currently selected annotation group.
@@ -2165,14 +2164,14 @@ impl CanvasState {
 
     /// Adds an arrow annotation in document coordinates, pushes `AddAnnotation` to history, and returns its `AnnotationId`.
     pub fn add_arrow(&mut self, start_doc: Pos2, end_doc: Pos2) -> AnnotationId {
-        self.add_arrow_inner(start_doc, end_doc, false)
+        self.add_arrow_inner(start_doc, end_doc, ReferencePlacement::Standalone)
     }
 
     fn add_arrow_inner(
         &mut self,
         start_doc: Pos2,
         end_doc: Pos2,
-        inline_token: bool,
+        placement: ReferencePlacement,
     ) -> AnnotationId {
         let id = self.scene.next_annotation_id;
         self.scene.next_annotation_id = self.scene.next_annotation_id.saturating_add(1);
@@ -2188,8 +2187,9 @@ impl CanvasState {
             comment: String::new(),
             group_id: None,
             has_comment_box: false,
+            linked_to_overview: false,
         };
-        self.commit_added_review_annotation(item, false, inline_token)
+        self.commit_added_review_annotation(item, false, placement)
     }
 
     /// Shift-adds an arrow annotation into the newly created or currently selected annotation group.
@@ -2200,13 +2200,13 @@ impl CanvasState {
 
     /// Adds a Point of Interest (`[P1]`) marker at `position_doc`, pushes `AddAnnotation` to history, and returns its `AnnotationId`.
     pub fn add_point_of_interest(&mut self, position_doc: Pos2) -> AnnotationId {
-        self.add_point_of_interest_inner(position_doc, false)
+        self.add_point_of_interest_inner(position_doc, ReferencePlacement::Standalone)
     }
 
     fn add_point_of_interest_inner(
         &mut self,
         position_doc: Pos2,
-        inline_point: bool,
+        placement: ReferencePlacement,
     ) -> AnnotationId {
         let id = self.scene.next_annotation_id;
         self.scene.next_annotation_id = self.scene.next_annotation_id.saturating_add(1);
@@ -2223,8 +2223,9 @@ impl CanvasState {
             comment: String::new(),
             group_id: None,
             has_comment_box: false,
+            linked_to_overview: false,
         };
-        self.commit_added_review_annotation(item, false, inline_point)
+        self.commit_added_review_annotation(item, false, placement)
     }
 
     /// Shift-adds a Point of Interest (`[P1]`) marker into the newly created or currently selected annotation group.
@@ -2236,10 +2237,14 @@ impl CanvasState {
     /// Adds a chronologically auto-incrementing Step Sequence (`[S1]`, `[S2]`...) badge at `position_doc`,
     /// pushes `AddAnnotation` to history, and returns its `AnnotationId`.
     pub fn add_step_sequence(&mut self, position_doc: Pos2) -> AnnotationId {
-        self.add_step_sequence_inner(position_doc, false)
+        self.add_step_sequence_inner(position_doc, ReferencePlacement::Standalone)
     }
 
-    fn add_step_sequence_inner(&mut self, position_doc: Pos2, inline_token: bool) -> AnnotationId {
+    fn add_step_sequence_inner(
+        &mut self,
+        position_doc: Pos2,
+        placement: ReferencePlacement,
+    ) -> AnnotationId {
         let id = self.scene.next_annotation_id;
         self.scene.next_annotation_id = self.scene.next_annotation_id.saturating_add(1);
         let badge_number = (self.scene.annotations.len() as u32).saturating_add(1);
@@ -2255,8 +2260,9 @@ impl CanvasState {
             comment: String::new(),
             group_id: None,
             has_comment_box: false,
+            linked_to_overview: false,
         };
-        self.commit_added_review_annotation(item, false, inline_token)
+        self.commit_added_review_annotation(item, false, placement)
     }
 
     /// Shift-adds a Step Sequence (`[S1]`, `[S2]`...) badge into the newly created or currently selected annotation group.
@@ -2287,8 +2293,9 @@ impl CanvasState {
             comment: String::new(),
             group_id: None,
             has_comment_box: false,
+            linked_to_overview: false,
         };
-        self.commit_added_review_annotation(item, false, false)
+        self.commit_added_review_annotation(item, false, ReferencePlacement::Standalone)
     }
 
     /// Shift-adds a Status Stamp (`Checkmark`, `Warning`, or `Cross`) badge into the newly created or currently selected annotation group.
@@ -2340,11 +2347,25 @@ impl CanvasState {
         initial_text: impl Into<String>,
         leader_target: Option<Pos2>,
     ) -> AnnotationId {
+        self.add_text_callout_inner(
+            origin_doc,
+            initial_text.into(),
+            leader_target,
+            ReferencePlacement::Standalone,
+        )
+    }
+
+    fn add_text_callout_inner(
+        &mut self,
+        origin_doc: Pos2,
+        comment: String,
+        leader_target: Option<Pos2>,
+        placement: ReferencePlacement,
+    ) -> AnnotationId {
         let id = self.scene.next_annotation_id;
         self.scene.next_annotation_id = self.scene.next_annotation_id.saturating_add(1);
         let badge_number = (self.scene.annotations.len() as u32).saturating_add(1);
         let callout_number = self.scene.next_text_callout_number();
-        let comment = initial_text.into();
         let rect = compute_text_callout_wrapped_rect(
             origin_doc,
             DEFAULT_TEXT_CALLOUT_MIN_SIZE,
@@ -2362,8 +2383,13 @@ impl CanvasState {
             comment,
             group_id: None,
             has_comment_box: false,
+            linked_to_overview: false,
         };
-        self.commit_added_review_annotation(item, true, false)
+        self.commit_added_review_annotation(
+            item,
+            placement == ReferencePlacement::Standalone,
+            placement,
+        )
     }
 
     /// Shift-adds a Text Callout (`[T1]`) into the newly created or currently selected annotation group.
@@ -2419,6 +2445,7 @@ impl CanvasState {
             comment: String::new(),
             group_id: None,
             has_comment_box: false,
+            linked_to_overview: false,
         };
         self.scene.pending_shift_group_target_id = None;
         self.scene.annotations.push(item.clone());

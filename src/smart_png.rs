@@ -192,6 +192,7 @@ pub struct SmartPngAnnotationRecord {
     pub comment: String,
     pub group_id: Option<AnnotationId>,
     pub has_comment_box: bool,
+    pub linked_to_overview: bool,
 }
 
 /// Serializable voice memo audio track descriptor embedded inside `SmartPngMetadata` (ready for ).

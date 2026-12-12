@@ -25,11 +25,10 @@ impl Default for CsdChromeConfig {
     fn default() -> Self {
         Self {
             app_title: if crate::capture::native_desktop_integration_available() {
-                "SoulSnip"
+                crate::installer::APP_NAME.to_owned()
             } else {
-                "SoulSnip | Alpha - needs testing"
-            }
-            .to_owned(),
+                format!("{} | Alpha - needs testing", crate::installer::APP_NAME)
+            },
             app_id: "soulsnip".to_owned(),
             default_inner_size: Vec2::new(1280.0, 800.0),
             min_inner_size: Vec2::new(640.0, 420.0),

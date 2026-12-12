@@ -32,7 +32,7 @@ pub const DEFAULT_TRAY_ICON_SIZE: u32 = 16;
 /// Mouse interaction classification on the system tray icon.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrayClickKind {
-    /// Single left-click (`WM_LBUTTONUP`): triggers default capture when `SingleClickTrayCapture=true`.
+    /// Single left-click (`WM_LBUTTONUP`): opens the current editor.
     SingleLeftClick,
     /// Double left-click (`WM_LBUTTONDBLCLK`): restores and focuses the SoulSnip Studio window.
     DoubleLeftClick,
@@ -54,7 +54,6 @@ pub enum TrayMenuCommand {
     OpenStudioWindow,
     NewBlankSketchpad,
     ToggleAirGappedMode,
-    ToggleSingleClickCapture,
     ToggleOpenWindowAfterCapture,
     CycleWindowCloseBehavior,
     CycleClipboardMode,
@@ -92,8 +91,6 @@ pub enum TrayDaemonAction {
     ShowContextMenu { cursor_physical: [i32; 2], entries: Vec<TrayMenuEntry> },
     /// Toggles `AirGappedMode`.
     AirGappedModeUpdated(bool),
-    /// Toggles `SingleClickTrayCapture`.
-    SingleClickCaptureUpdated(bool),
     /// Toggles `OpenWindowAfterCapture`.
     OpenWindowAfterCaptureUpdated(bool),
     /// Cycles `WindowCloseBehavior`.
@@ -128,16 +125,10 @@ pub fn decode_win32_tray_mouse_message(lparam_msg: u32) -> Option<TrayClickKind>
     }
 }
 
-/// Formats the system tray tooltip string reflecting the active hotkey, single-click behavior, and air-gapped state.
-pub fn format_tray_tooltip(
-    region_hotkey: &str,
-    single_click_capture: bool,
-    air_gapped_mode: bool,
-) -> String {
-    let click_hint =
-        if single_click_capture { "Left-click: Capture" } else { "Left-click: Open Studio" };
+/// Formats the tray tooltip with the editor action and region capture shortcut.
+pub fn format_tray_tooltip(region_hotkey: &str, air_gapped_mode: bool) -> String {
     let security_badge = if air_gapped_mode { " [AIR-GAPPED]" } else { "" };
-    format!("SoulSnip{security_badge} - {click_hint} ({})", region_hotkey.trim())
+    format!("Soul Snip{security_badge} - Left-click: Open Editor ({})", region_hotkey.trim())
 }
 
 /// Synthesizes a procedural 32-bit RGBA tray icon buffer (`dimension x dimension x 4` bytes) in pure Rust
@@ -251,7 +242,7 @@ pub fn build_tray_context_menu(daemon: &SystemTrayDaemon) -> Vec<TrayMenuEntry> 
         },
         TrayMenuEntry {
             id: 1006,
-            label: "Open SoulSnip Studio".to_owned(),
+            label: "Open Soul Snip Editor".to_owned(),
             shortcut_hint: None,
             checked: false,
             enabled: true,
@@ -272,14 +263,6 @@ pub fn build_tray_context_menu(daemon: &SystemTrayDaemon) -> Vec<TrayMenuEntry> 
             checked: false,
             enabled: true,
             command: TrayMenuCommand::CycleClipboardMode,
-        },
-        TrayMenuEntry {
-            id: 1009,
-            label: "Single Left-Click Triggers Capture".to_owned(),
-            shortcut_hint: None,
-            checked: daemon.single_click_capture_enabled,
-            enabled: true,
-            command: TrayMenuCommand::ToggleSingleClickCapture,
         },
         TrayMenuEntry {
             id: 1010,
@@ -315,7 +298,7 @@ pub fn build_tray_context_menu(daemon: &SystemTrayDaemon) -> Vec<TrayMenuEntry> 
         },
         TrayMenuEntry {
             id: 1013,
-            label: "Exit SoulSnip".to_owned(),
+            label: "Exit Soul Snip".to_owned(),
             shortcut_hint: Some("Alt+F4".to_owned()),
             checked: false,
             enabled: true,
@@ -324,7 +307,7 @@ pub fn build_tray_context_menu(daemon: &SystemTrayDaemon) -> Vec<TrayMenuEntry> 
     ]
 }
 
-/// Resident System Tray Daemon controller supporting single left-click default capture,
+/// Resident system tray controller supporting left-click editor restore,
 /// Shift-inverted routing, context menu commands, and air-gapped status display.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SystemTrayDaemon {
@@ -335,7 +318,6 @@ pub struct SystemTrayDaemon {
     pub os_hotkeys_active: bool,
     pub context_menu_open: bool,
     pub last_context_menu_pos: Option<[i32; 2]>,
-    pub single_click_capture_enabled: bool,
     pub open_window_after_capture: bool,
     pub window_close_behavior: WindowCloseBehavior,
     pub default_capture_mode: CaptureMode,
@@ -371,7 +353,6 @@ struct Win32TrayInner {
     config_generation: u64,
     tooltip: String,
     air_gapped_mode: bool,
-    single_click_capture_enabled: bool,
     icon_rgba: Vec<u8>,
     icon_dim: u32,
     menu_entries: Vec<TrayMenuEntry>,
@@ -402,7 +383,6 @@ impl Win32TrayIconHandle {
     fn new(
         tooltip: String,
         air_gapped_mode: bool,
-        single_click_capture_enabled: bool,
         icon_rgba: Vec<u8>,
         icon_dim: u32,
     ) -> std::sync::Arc<Self> {
@@ -413,7 +393,6 @@ impl Win32TrayIconHandle {
                 config_generation: 1,
                 tooltip,
                 air_gapped_mode,
-                single_click_capture_enabled,
                 icon_rgba,
                 icon_dim,
                 menu_entries: Vec::new(),
@@ -455,7 +434,6 @@ impl Win32TrayIconHandle {
             inner.active_registered = daemon.is_registered;
             inner.tooltip = daemon.tooltip.clone();
             inner.air_gapped_mode = daemon.air_gapped_mode;
-            inner.single_click_capture_enabled = daemon.single_click_capture_enabled;
             inner.icon_rgba = daemon.icon_rgba.clone();
             inner.icon_dim = daemon.icon_dimensions[0];
             inner.menu_entries = menu_entries;
@@ -711,20 +689,11 @@ unsafe extern "system" fn tray_message_wnd_proc(
                         }
                     }
                 } else {
-                    let single_click_capture = shared
-                        .state
-                        .lock()
-                        .map(|inner| inner.single_click_capture_enabled)
-                        .unwrap_or(false);
-                    if click_kind == TrayClickKind::SingleLeftClick {
-                        if single_click_capture {
-                            crate::capture::Win32StudioWindowController::prepare_background_capture_from_worker();
-                        } else {
-                            crate::capture::Win32StudioWindowController::restore_and_focus_window();
-                        }
-                    } else if matches!(
+                    if matches!(
                         click_kind,
-                        TrayClickKind::DoubleLeftClick | TrayClickKind::MiddleClick
+                        TrayClickKind::SingleLeftClick
+                            | TrayClickKind::DoubleLeftClick
+                            | TrayClickKind::MiddleClick
                     ) {
                         crate::capture::Win32StudioWindowController::restore_and_focus_window();
                     }
@@ -931,16 +900,11 @@ impl Default for SystemTrayDaemon {
 impl SystemTrayDaemon {
     /// Creates a `SystemTrayDaemon` synchronized with `config`.
     pub fn from_config(config: &SoulSnipConfig) -> Self {
-        let tooltip = format_tray_tooltip(
-            &config.region_hotkey,
-            config.single_click_tray_capture,
-            config.air_gapped_mode,
-        );
+        let tooltip = format_tray_tooltip(&config.region_hotkey, config.air_gapped_mode);
         let icon_rgba = synthesize_tray_icon_rgba(DEFAULT_TRAY_ICON_SIZE, config.air_gapped_mode);
         let os_tray = Win32TrayIconHandle::new(
             tooltip.clone(),
             config.air_gapped_mode,
-            config.single_click_tray_capture,
             icon_rgba.clone(),
             DEFAULT_TRAY_ICON_SIZE,
         );
@@ -952,7 +916,6 @@ impl SystemTrayDaemon {
             os_hotkeys_active: crate::capture::desktop_integration_enabled(),
             context_menu_open: false,
             last_context_menu_pos: None,
-            single_click_capture_enabled: config.single_click_tray_capture,
             open_window_after_capture: config.open_window_after_capture,
             window_close_behavior: config.window_close_behavior,
             default_capture_mode: CaptureMode::RegionSnip,
@@ -992,7 +955,6 @@ impl SystemTrayDaemon {
 
     /// Synchronizes tray daemon settings, tooltip, and icon from `config`.
     pub fn sync_from_config(&mut self, config: &SoulSnipConfig) {
-        self.single_click_capture_enabled = config.single_click_tray_capture;
         self.open_window_after_capture = config.open_window_after_capture;
         self.window_close_behavior = config.window_close_behavior;
         self.default_routing_target = config.default_capture_target;
@@ -1003,11 +965,7 @@ impl SystemTrayDaemon {
             region_quick_copy_hint(&config.to_hotkey_daemon_config());
         self.window_hotkey = config.window_hotkey.clone();
         self.scroll_hotkey = config.scroll_hotkey.clone();
-        self.tooltip = format_tray_tooltip(
-            &self.region_hotkey,
-            self.single_click_capture_enabled,
-            self.air_gapped_mode,
-        );
+        self.tooltip = format_tray_tooltip(&self.region_hotkey, self.air_gapped_mode);
         self.icon_rgba = synthesize_tray_icon_rgba(self.icon_dimensions[0], self.air_gapped_mode);
         self.push_os_tray_sync();
     }
@@ -1021,43 +979,23 @@ impl SystemTrayDaemon {
         self.region_quick_copy_shortcut_hint = region_quick_copy_hint(&hotkey_daemon.config);
         self.window_hotkey = hotkey_daemon.config.single_window_hotkey.clone();
         self.scroll_hotkey = hotkey_daemon.config.scrolling_window_hotkey.clone();
-        self.tooltip = format_tray_tooltip(
-            &self.region_hotkey,
-            self.single_click_capture_enabled,
-            self.air_gapped_mode,
-        );
+        self.tooltip = format_tray_tooltip(&self.region_hotkey, self.air_gapped_mode);
         self.push_os_tray_sync();
     }
 
     /// Handles a mouse click on the system tray icon.
     ///
-    /// - `SingleLeftClick`: when `self.single_click_capture_enabled == true`, immediately triggers
-    ///   `TrayDaemonAction::BeginRegionSnip` using `self.default_routing_target` (or `.inverted()` when `shift_held == true`).
-    ///   When `self.single_click_capture_enabled == false`, restores the Studio window.
-    /// - `DoubleLeftClick`: restores and focuses the Studio window.
+    /// - Either left-click restores and focuses the current editor.
     /// - `RightClickContextMenu`: opens the context menu at `cursor_physical`.
     /// - `MiddleClick`: opens a blank sketchpad in Studio.
     pub fn handle_tray_click(
         &mut self,
         click: TrayClickKind,
-        shift_held: bool,
+        _shift_held: bool,
         cursor_physical: [i32; 2],
     ) -> TrayDaemonAction {
         let action = match click {
-            TrayClickKind::SingleLeftClick => {
-                self.context_menu_open = false;
-                if self.single_click_capture_enabled {
-                    let routing_target = if shift_held {
-                        self.default_routing_target.inverted()
-                    } else {
-                        self.default_routing_target
-                    };
-                    TrayDaemonAction::BeginRegionSnip { routing_target }
-                } else {
-                    TrayDaemonAction::RestoreStudioWindow
-                }
-            }
-            TrayClickKind::DoubleLeftClick => {
+            TrayClickKind::SingleLeftClick | TrayClickKind::DoubleLeftClick => {
                 self.context_menu_open = false;
                 TrayDaemonAction::RestoreStudioWindow
             }
@@ -1137,11 +1075,6 @@ impl SystemTrayDaemon {
                 config.air_gapped_mode = !config.air_gapped_mode;
                 self.sync_from_config(config);
                 TrayDaemonAction::AirGappedModeUpdated(config.air_gapped_mode)
-            }
-            TrayMenuCommand::ToggleSingleClickCapture => {
-                config.single_click_tray_capture = !config.single_click_tray_capture;
-                self.sync_from_config(config);
-                TrayDaemonAction::SingleClickCaptureUpdated(config.single_click_tray_capture)
             }
             TrayMenuCommand::ToggleOpenWindowAfterCapture => {
                 config.open_window_after_capture = !config.open_window_after_capture;
@@ -1230,47 +1163,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn single_left_click_triggers_default_capture_and_shift_inverts_routing_target() {
-        let mut cfg = SoulSnipConfig::default();
-        assert!(!cfg.single_click_tray_capture);
-        assert_eq!(cfg.default_capture_target, CaptureRoutingTarget::AnnotateInStudio);
-
+    fn single_left_click_opens_editor_even_with_legacy_capture_setting_and_shift() {
+        let cfg = crate::config::parse_config_ini("[Tray]\nSingleClickTrayCapture=true\n").unwrap();
         let mut tray = SystemTrayDaemon::from_config(&cfg);
         assert!(tray.is_registered);
         assert_eq!(tray.icon_rgba.len(), 16 * 16 * 4);
-
-        // 1. Default single left-click (WM_LBUTTONUP) opens SoulSnip Studio
-        let rcpt_restore = tray
-            .handle_win32_callback(WM_TRAYICON_CALLBACK, WM_LBUTTONUP_MSG, false, [1820, 1050])
-            .expect("Valid tray callback message must produce receipt");
-        assert_eq!(rcpt_restore.click_kind, Some(TrayClickKind::SingleLeftClick));
-        assert_eq!(rcpt_restore.action, TrayDaemonAction::RestoreStudioWindow);
-
-        // 2. When SingleClickTrayCapture is toggled on via context menu, single left-click triggers default capture
-        let toggle_action =
-            tray.execute_menu_command(TrayMenuCommand::ToggleSingleClickCapture, &mut cfg);
-        assert_eq!(toggle_action, TrayDaemonAction::SingleClickCaptureUpdated(true));
-        assert!(cfg.single_click_tray_capture);
-
-        let rcpt_left = tray
-            .handle_win32_callback(WM_TRAYICON_CALLBACK, WM_LBUTTONUP_MSG, false, [1820, 1050])
-            .expect("Valid tray callback message must produce receipt");
-        assert_eq!(rcpt_left.click_kind, Some(TrayClickKind::SingleLeftClick));
+        assert!(tray.tooltip.contains("Left-click: Open Editor"));
+        for shift in [false, true] {
+            let receipt = tray
+                .handle_win32_callback(WM_TRAYICON_CALLBACK, WM_LBUTTONUP_MSG, shift, [1820, 1050])
+                .unwrap();
+            assert_eq!(receipt.click_kind, Some(TrayClickKind::SingleLeftClick));
+            assert_eq!(receipt.action, TrayDaemonAction::RestoreStudioWindow);
+        }
+        let capture =
+            tray.execute_menu_command(TrayMenuCommand::TriggerDefaultCapture, &mut cfg.clone());
         assert_eq!(
-            rcpt_left.action,
+            capture,
             TrayDaemonAction::BeginRegionSnip {
                 routing_target: CaptureRoutingTarget::AnnotateInStudio,
-            }
-        );
-
-        // 3. Shift + single left-click inverts routing target to QuickCopyClipboard
-        let rcpt_shift_left = tray
-            .handle_win32_callback(WM_TRAYICON_CALLBACK, WM_LBUTTONUP_MSG, true, [1820, 1050])
-            .expect("Shift + left-click callback must produce receipt");
-        assert_eq!(
-            rcpt_shift_left.action,
-            TrayDaemonAction::BeginRegionSnip {
-                routing_target: CaptureRoutingTarget::QuickCopyClipboard,
             }
         );
     }
@@ -1281,7 +1192,7 @@ mod tests {
         let mut tray = SystemTrayDaemon::from_config(&cfg);
         let initial_icon = tray.icon_rgba.clone();
 
-        // 1. Right-click opens context menu with 15 entries (including Scrollbar Auto Capture & Close Button policy)
+        // 1. Right-click opens context menu with 14 entries (including Scrollbar Auto Capture & Close Button policy)
         let rcpt_right = tray
             .handle_win32_callback(WM_TRAYICON_CALLBACK, WM_RBUTTONUP_MSG, false, [1750, 1040])
             .expect("Right-click callback must succeed");
@@ -1290,7 +1201,7 @@ mod tests {
         match rcpt_right.action {
             TrayDaemonAction::ShowContextMenu { cursor_physical, entries } => {
                 assert_eq!(cursor_physical, [1750, 1040]);
-                assert_eq!(entries.len(), 15);
+                assert_eq!(entries.len(), 14);
                 assert!(entries.iter().any(|e| e.command == TrayMenuCommand::CaptureScrollbarAuto));
                 assert!(
                     entries.iter().any(|e| e.command == TrayMenuCommand::CycleWindowCloseBehavior)

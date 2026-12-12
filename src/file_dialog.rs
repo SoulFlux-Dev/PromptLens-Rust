@@ -102,7 +102,7 @@ pub fn choose_png_save_path(_suggested: &Path) -> Result<Option<PathBuf>, String
     Err("Native Save As is unavailable on this platform.".into())
 }
 
-/// Native Open Image / SoulSnip Document dialog on Windows (`IFileOpenDialog`).
+/// Native Open Image / Soul Snip Document dialog on Windows (`IFileOpenDialog`).
 #[cfg(windows)]
 pub fn choose_image_open_path(initial_dir: Option<&Path>) -> Result<Option<PathBuf>, String> {
     #[cfg(test)]
@@ -141,14 +141,14 @@ pub fn choose_image_open_path(initial_dir: Option<&Path>) -> Result<Option<PathB
                     | FOS_FILEMUSTEXIST,
             )
             .map_err(|e| e.to_string())?;
-        dialog.SetTitle(w!("Open Image or SoulSnip Document")).map_err(|e| e.to_string())?;
+        dialog.SetTitle(w!("Open Image or Soul Snip Document")).map_err(|e| e.to_string())?;
         let filters = [
             COMDLG_FILTERSPEC {
-                pszName: w!("Images and SoulSnip Documents"),
+                pszName: w!("Images and Soul Snip Documents"),
                 pszSpec: w!("*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif;*.tif;*.tiff;*.md"),
             },
             COMDLG_FILTERSPEC { pszName: w!("PNG Images (*.png)"), pszSpec: w!("*.png") },
-            COMDLG_FILTERSPEC { pszName: w!("SoulSnip Markdown (*.md)"), pszSpec: w!("*.md") },
+            COMDLG_FILTERSPEC { pszName: w!("Soul Snip Markdown (*.md)"), pszSpec: w!("*.md") },
             COMDLG_FILTERSPEC { pszName: w!("All Files (*.*)"), pszSpec: w!("*.*") },
         ];
         dialog.SetFileTypes(&filters).map_err(|e| e.to_string())?;
@@ -278,8 +278,8 @@ pub fn choose_image_open_path(initial_dir: Option<&Path>) -> Result<Option<PathB
         return Err("Native dialogs are disabled by the restricted test runner".into());
     }
     let mut dialog = rfd::FileDialog::new()
-        .set_title("Open PNG or SoulSnip Markdown")
-        .add_filter("PNG and SoulSnip Markdown", &["png", "md"]);
+        .set_title("Open PNG or Soul Snip Markdown")
+        .add_filter("PNG and Soul Snip Markdown", &["png", "md"]);
     if let Some(dir) = initial_dir.filter(|path| path.is_dir()) {
         dialog = dialog.set_directory(dir);
     }

@@ -1,10 +1,10 @@
 // Shared release identity for Windows resources and the installer generator.
 const METADATA: &[(&str, &str, &str)] = &[
     ("CompanyName", "SOULSNIP_PUBLISHER", "SoulFlux Studios"),
-    ("ProductName", "SOULSNIP_NAME", "SoulSnip"),
+    ("ProductName", "SOULSNIP_NAME", "Soul Snip"),
     ("InternalName", "SOULSNIP_INTERNAL_NAME", "soulsnip"),
     ("OriginalFilename", "SOULSNIP_BINARY_NAME", "soulsnip.exe"),
-    ("FileDescription", "SOULSNIP_DESCRIPTION", "SoulSnip screen capture and annotation tool"),
+    ("FileDescription", "SOULSNIP_DESCRIPTION", "Soul Snip screen capture and annotation tool"),
     (
         "LegalCopyright",
         "SOULSNIP_COPYRIGHT",

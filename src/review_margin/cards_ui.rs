@@ -5,6 +5,7 @@ use egui::{
     RichText, ScrollArea, Sense, Stroke, TextEdit, Ui, vec2,
 };
 
+use super::overview_ui::render_overview_references;
 use super::{
     DROP_TARGET_HIGHLIGHT_COLOR, MARGIN_2EM, NAME_INPUT_FONT_SIZE, ReviewCardPresentation,
     ReviewMarginAction, ReviewMarginState, compute_card_presentation, compute_connector_tether,
@@ -20,8 +21,7 @@ use crate::config::{
 };
 use crate::theme::SoulSnipPalette;
 
-/// Renders the pinned collapsible Image Overview card at the top of the review margin panel,
-/// strictly separate from regional notation cards.
+/// Renders the pinned Image Overview comment and its canvas references.
 pub fn render_pinned_overview_card(
     ui: &mut Ui,
     palette: &SoulSnipPalette,
@@ -165,6 +165,8 @@ pub fn render_pinned_overview_card(
             if draft != canvas.overview_notes {
                 queued_actions.push(ReviewMarginAction::UpdateOverviewNotes(draft));
             }
+
+            render_overview_references(ui, canvas, &mut queued_actions);
         } else {
             ui.add_space(3.0);
             let preview_w = (ui.available_width() - MARGIN_2EM).max(80.0);
@@ -515,7 +517,7 @@ pub fn render_quick_export_header_bar(
                 .corner_radius(CornerRadius::same(4)),
             )
             .on_hover_text(
-                "Toggle Open Window After Capture: Open: Off (stay in background and auto-copy) vs Open: On (open SoulSnip window after snip finishes)",
+                "Toggle Open Window After Capture: Open: Off (stay in background and auto-copy) vs Open: On (open Soul Snip window after snip finishes)",
             );
         margin.layout.last_open_toggle_rect = Some(open_btn.rect);
         if open_btn.clicked() {
@@ -911,7 +913,8 @@ pub fn paint_review_margin_tethers(
 
     let mut painted_count = 0;
     for item in &canvas.review_annotations() {
-        if !is_review_margin_annotation(item) {
+        let is_overview_reference = item.is_overview_reference();
+        if !is_overview_reference && !is_review_margin_annotation(item) {
             continue;
         }
         let is_selected = canvas.is_comment_target_selected(item.id);
@@ -919,7 +922,12 @@ pub fn paint_review_margin_tethers(
         if !is_selected && !is_hovered {
             continue;
         }
-        let Some(&card_rect) = margin.layout.card_screen_rects.get(&item.id) else {
+        let card_rect = if is_overview_reference {
+            margin.layout.last_overview_card_rect
+        } else {
+            margin.layout.card_screen_rects.get(&item.id).copied()
+        };
+        let Some(card_rect) = card_rect else {
             continue;
         };
 

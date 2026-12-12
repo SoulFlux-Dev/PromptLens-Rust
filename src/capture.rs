@@ -77,7 +77,7 @@ pub const GDI_CAPTUREBLT_SRCCOPY: u32 = 0x40CC_0020;
 pub const SNIP_OVERLAY_VIEWPORT_ID: &str = "soulsnip_snip_overlay_viewport";
 
 /// OS window title used by the borderless topmost snip overlay viewport.
-pub const SNIP_OVERLAY_WINDOW_TITLE: &str = "SoulSnip Snip Overlay";
+pub const SNIP_OVERLAY_WINDOW_TITLE: &str = "Soul Snip Capture Overlay";
 
 /// Supported 8x pixel grid magnification factor for the interactive snip loupe.
 pub const LOUPE_MAGNIFICATION_8X: u32 = 8;

@@ -8,12 +8,12 @@ pub fn format_prompt_bundle_markdown(annotations: &[AnnotationItem]) -> String {
         annotations.iter().filter(|a| is_review_margin_annotation(a)).count();
     if review_annotation_count == 0 {
         return format!(
-            "# SoulSnip Visual Review\n\n{UNTRUSTED_SOURCE_WARNING}\n\nNo annotations recorded.\n"
+            "# Soul Snip Visual Review\n\n{UNTRUSTED_SOURCE_WARNING}\n\nNo annotations recorded.\n"
         );
     }
 
     let mut out = format!(
-        "# SoulSnip Visual Review ({} annotations)\n\n{UNTRUSTED_SOURCE_WARNING}\n\n",
+        "# Soul Snip Visual Review ({} annotations)\n\n{UNTRUSTED_SOURCE_WARNING}\n\n",
         review_annotation_count
     );
     append_prompt_annotation_groups(&mut out, annotations);
@@ -31,33 +31,37 @@ pub fn format_prompt_bundle_markdown_with_memos(
 }
 
 /// Formats whole-image `overview_notes`, regional `annotations`, and `voice_memos` into a structured
-/// Markdown prompt bundle, keeping the pinned `## Image Overview` section strictly separate from
-/// regional notation cards.
+/// Markdown prompt bundle with annotations linked to the pinned `## Image Overview`.
 pub fn format_prompt_bundle_markdown_with_overview(
     overview_notes: &str,
     annotations: &[AnnotationItem],
     voice_memos: &[VoiceMemoClip],
 ) -> String {
     let trimmed_overview = overview_notes.trim();
-    if trimmed_overview.is_empty() {
+    let reference_count = annotations.iter().filter(|a| a.is_overview_reference()).count();
+    if trimmed_overview.is_empty() && reference_count == 0 {
         return format_prompt_bundle_markdown_with_memos(annotations, voice_memos);
     }
 
     let review_annotation_count =
         annotations.iter().filter(|a| is_review_margin_annotation(a)).count();
 
-    let mut out = if review_annotation_count == 0 {
-        format!("# SoulSnip Visual Review\n\n{UNTRUSTED_SOURCE_WARNING}\n\n")
+    let annotation_count = review_annotation_count + reference_count;
+    let mut out = if annotation_count == 0 {
+        format!("# Soul Snip Visual Review\n\n{UNTRUSTED_SOURCE_WARNING}\n\n")
     } else {
         format!(
-            "# SoulSnip Visual Review ({} annotations)\n\n{UNTRUSTED_SOURCE_WARNING}\n\n",
-            review_annotation_count
+            "# Soul Snip Visual Review ({} annotations)\n\n{UNTRUSTED_SOURCE_WARNING}\n\n",
+            annotation_count
         )
     };
 
     out.push_str("## Image Overview\n\n");
-    out.push_str(&escape_markdown_source_text(trimmed_overview));
-    out.push_str("\n\n");
+    if !trimmed_overview.is_empty() {
+        out.push_str(&escape_markdown_source_text(trimmed_overview));
+        out.push_str("\n\n");
+    }
+    append_overview_references(&mut out, annotations);
 
     if review_annotation_count == 0 {
         out.push_str("No regional annotations recorded.\n");
@@ -69,6 +73,19 @@ pub fn format_prompt_bundle_markdown_with_overview(
     append_prompt_voice_memos(&mut out, annotations, voice_memos, false);
 
     out
+}
+
+pub(crate) fn append_overview_references(out: &mut String, annotations: &[AnnotationItem]) {
+    let mut references = annotations.iter().filter(|item| item.is_overview_reference()).peekable();
+    if references.peek().is_none() {
+        return;
+    }
+    out.push_str("Referenced annotations:\n\n");
+    for item in references {
+        let (kind, geometry) = format_annotation_geometry_summary(item);
+        out.push_str(&format!("- **{} {}** `{}`\n", item.marker_tag(), kind, geometry));
+    }
+    out.push('\n');
 }
 
 fn append_prompt_annotation_groups(out: &mut String, annotations: &[AnnotationItem]) {

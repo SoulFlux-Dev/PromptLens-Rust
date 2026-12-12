@@ -636,7 +636,8 @@ impl Win32StudioWindowController {
         use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, GetWindowThreadProcessId};
         use windows::core::PCWSTR;
 
-        let wide_title: Vec<u16> = "SoulSnip".encode_utf16().chain(std::iter::once(0)).collect();
+        let wide_title: Vec<u16> =
+            crate::installer::APP_NAME.encode_utf16().chain(std::iter::once(0)).collect();
         // SAFETY: `GetCurrentProcessId` is a stateless Win32 query.
         let current_pid = unsafe { GetCurrentProcessId() };
         let mut child_after: Option<HWND> = None;

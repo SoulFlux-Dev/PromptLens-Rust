@@ -57,7 +57,7 @@ impl ReviewMarginState {
         self.overview_editor_active = true;
     }
 
-    /// Resume typing in the pinned Image Overview editor after auto-inserting a reference token.
+    /// Resume typing in the pinned Image Overview editor after placing a reference.
     pub(super) fn prepare_overview_focus(&mut self, ctx: &egui::Context, text: &str) -> bool {
         if !self.pending_overview_focus {
             return false;

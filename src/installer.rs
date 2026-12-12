@@ -1171,8 +1171,7 @@ end;
         std::fs::create_dir_all(&router.exports_dir)
             .map_err(|e| InstallerError::IoError(e.to_string()))?;
 
-        let mut portable_cfg = SoulSnipConfig::for_router(&router);
-        portable_cfg.single_click_tray_capture = false;
+        let portable_cfg = SoulSnipConfig::for_router(&router);
         save_config_to_path(&portable_cfg, &router.config_file_path)
             .map_err(|e| InstallerError::IoError(e.to_string()))?;
 
@@ -1358,7 +1357,7 @@ pub fn verify_standalone_import_list(
 
 /// Simulates running the Inno Setup installer into `install_root` (with optional `user_appdata_fallback`
 /// when `portable_mode == false`), provisioning the standalone binary, `README.md`, `config.ini`
-/// (with `AirGappedMode` and `SingleClickTrayCapture=true`), and `captures/` + `exports/` directories.
+/// (with `AirGappedMode`), and `captures/` + `exports/` directories.
 pub fn simulate_inno_setup_install(
     install_root: &Path,
     user_appdata_fallback: Option<&Path>,
@@ -1376,7 +1375,7 @@ pub fn simulate_inno_setup_install(
     let readme_path = install_root.join("README.md");
     std::fs::write(
         &readme_path,
-        b"# SoulSnip\nPure-Rust standalone screen capture and Smart PNG studio.\n",
+        b"# Soul Snip\nPure-Rust standalone screen capture and Smart PNG studio.\n",
     )
     .map_err(|e| InstallerError::IoError(e.to_string()))?;
 
@@ -1394,7 +1393,6 @@ pub fn simulate_inno_setup_install(
     let router = resolve_portable_paths(install_root, Some(appdata_dir));
     let mut config = SoulSnipConfig::for_router(&router);
     config.air_gapped_mode = air_gapped_mode;
-    config.single_click_tray_capture = false;
 
     std::fs::create_dir_all(&router.captures_dir)
         .map_err(|e| InstallerError::IoError(e.to_string()))?;
@@ -1543,7 +1541,6 @@ mod tests {
 
         let installed_cfg = load_config_from_path(&layout.config_ini_path).unwrap();
         assert!(installed_cfg.air_gapped_mode);
-        assert!(!installed_cfg.single_click_tray_capture);
         let config_before = std::fs::read(&layout.config_ini_path).unwrap();
         let capture = layout.captures_dir.join("keep.png");
         let export = layout.exports_dir.join("keep.txt");
@@ -1684,7 +1681,7 @@ mod tests {
         let readme_src = temp_root.join("README.md");
         std::fs::write(
             &readme_src,
-            format!("# SoulSnip v{APP_VERSION}\nScreen capture and annotation tool.\n"),
+            format!("# Soul Snip v{APP_VERSION}\nScreen capture and annotation tool.\n"),
         )
         .expect("write README.md");
 

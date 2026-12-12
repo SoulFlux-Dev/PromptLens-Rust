@@ -96,7 +96,12 @@ impl DocumentSession {
     }
 
     pub fn has_saved_path(&self) -> bool {
-        self.canvas.last_saved_smart_png.is_some()
+        self.canvas.last_saved_path.is_some()
+            || self
+                .canvas
+                .review_workspace
+                .as_ref()
+                .is_some_and(crate::review_documents::ReviewWorkspace::has_saved_image)
     }
 
     pub fn is_populated(&self) -> bool {
@@ -169,6 +174,7 @@ pub struct WorkspaceTabManager {
     pub last_spawned_window_path: Option<std::path::PathBuf>,
     pub rename_tab: Option<(DocumentTabId, String)>,
     pub delete_tab: Option<DocumentTabId>,
+    pub(super) unsaved_close_tab: Option<DocumentTabId>,
     pub tab_action_error: Option<String>,
     pub pending_deletions: Vec<crate::review_documents::PendingWorkspaceDeletion>,
     pub(super) deletion_scan_directory: Option<std::path::PathBuf>,
@@ -200,6 +206,7 @@ impl WorkspaceTabManager {
             last_spawned_window_path: None,
             rename_tab: None,
             delete_tab: None,
+            unsaved_close_tab: None,
             tab_action_error: None,
             pending_deletions: Vec::new(),
             deletion_scan_directory: None,
@@ -274,6 +281,16 @@ impl WorkspaceTabManager {
         chrome: &mut CsdWindowChrome,
         config: &mut SoulSnipConfig,
     ) -> bool {
+        self.switch_to_tab_with_persistence(target_index, chrome, config, true)
+    }
+
+    fn switch_to_tab_with_persistence(
+        &mut self,
+        target_index: usize,
+        chrome: &mut CsdWindowChrome,
+        config: &mut SoulSnipConfig,
+        persist_outgoing: bool,
+    ) -> bool {
         if target_index >= self.sessions.len() {
             return false;
         }
@@ -284,7 +301,7 @@ impl WorkspaceTabManager {
 
         self.ensure_non_empty();
         if let Some(outgoing) = self.sessions.get_mut(self.active_tab_index) {
-            if !outgoing.prepare_managed_leave(config) {
+            if persist_outgoing && !outgoing.prepare_managed_leave(config) {
                 return false;
             }
             outgoing.sync_from_topbar(&chrome.topbar);
@@ -409,6 +426,25 @@ impl WorkspaceTabManager {
         chrome: &mut CsdWindowChrome,
         config: &mut SoulSnipConfig,
     ) -> bool {
+        self.close_tab_with_persistence(index, chrome, config, true)
+    }
+
+    pub(super) fn close_confirmed_tab(
+        &mut self,
+        index: usize,
+        chrome: &mut CsdWindowChrome,
+        config: &mut SoulSnipConfig,
+    ) -> bool {
+        self.close_tab_with_persistence(index, chrome, config, false)
+    }
+
+    fn close_tab_with_persistence(
+        &mut self,
+        index: usize,
+        chrome: &mut CsdWindowChrome,
+        config: &mut SoulSnipConfig,
+        persist_outgoing: bool,
+    ) -> bool {
         if index >= self.sessions.len() {
             return false;
         }
@@ -416,7 +452,7 @@ impl WorkspaceTabManager {
             let fresh_vm = self.build_fresh_voice_memo_state();
             let vp = self.sessions[0].canvas.viewport.last_viewport_rect;
             let id = self.sessions[0].id;
-            if !self.sessions[0].prepare_managed_leave(config) {
+            if persist_outgoing && !self.sessions[0].prepare_managed_leave(config) {
                 return false;
             }
             let _ = self.sessions[0].finalize_before_switch(config);
@@ -452,10 +488,10 @@ impl WorkspaceTabManager {
 
         if index == self.active_tab_index {
             let neighbor = if index + 1 < self.sessions.len() { index + 1 } else { index - 1 };
-            if !self.switch_to_tab(neighbor, chrome, config) {
+            if !self.switch_to_tab_with_persistence(neighbor, chrome, config, persist_outgoing) {
                 return false;
             }
-        } else {
+        } else if persist_outgoing {
             let mut inactive_config = config.clone();
             if let Some(workspace) = &self.sessions[index].canvas.review_workspace {
                 workspace.restore_export_settings(&mut inactive_config);

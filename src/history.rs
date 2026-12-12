@@ -233,6 +233,10 @@ pub enum CanvasCommand {
         old_notes: String,
         new_notes: String,
     },
+    UpdateOverviewLinks {
+        changes: Vec<AnnotationGroupChange>,
+        notes: Option<(String, String)>,
+    },
     UpdateStyle {
         id: AnnotationId,
         old_color: Color32,
@@ -326,6 +330,7 @@ impl CanvasCommand {
             Self::UpdateStatusStampKind { .. } => "Update Status Stamp Kind",
             Self::EditComment { .. } => "Edit Comment",
             Self::EditOverviewNotes { .. } => "Edit Overview Notes",
+            Self::UpdateOverviewLinks { .. } => "Update Overview Links",
             Self::UpdateStyle { .. } => "Update Style",
             Self::ClearAnnotations { .. } => "Clear Annotations",
             Self::PatchImageRegion { .. } => "Patch Image Region",
@@ -410,6 +415,10 @@ impl CanvasCommand {
             Self::EditOverviewNotes { old_notes, new_notes } => Self::EditOverviewNotes {
                 old_notes: new_notes.clone(),
                 new_notes: old_notes.clone(),
+            },
+            Self::UpdateOverviewLinks { changes, notes } => Self::UpdateOverviewLinks {
+                changes: changes.iter().map(AnnotationGroupChange::inverse).collect(),
+                notes: notes.as_ref().map(|(before, after)| (after.clone(), before.clone())),
             },
             Self::UpdateStyle {
                 id,
@@ -542,6 +551,12 @@ impl CanvasCommand {
             }
             Self::EditOverviewNotes { old_notes, new_notes } => {
                 old_notes.capacity() + new_notes.capacity()
+            }
+            Self::UpdateOverviewLinks { changes, notes } => {
+                changes.iter().map(AnnotationGroupChange::allocated_bytes).sum::<usize>()
+                    + notes
+                        .as_ref()
+                        .map_or(0, |(before, after)| before.capacity() + after.capacity())
             }
             Self::ClearAnnotations { removed_items, .. } => removed_items
                 .iter()
@@ -698,6 +713,11 @@ impl CanvasCommand {
                 updated
             }
             Self::EditOverviewNotes { .. } => true,
+            Self::UpdateOverviewLinks { changes, .. } => {
+                let updated = AnnotationGroupChange::replay(changes, scene, true);
+                scene.reconcile_selection();
+                updated
+            }
             Self::UpdateStyle { id, new_color, new_stroke_width, new_scale, .. } => {
                 if let Some(target) = scene.annotations.iter_mut().find(|a| a.id == *id) {
                     target.color = *new_color;
@@ -897,6 +917,11 @@ impl CanvasCommand {
                 updated
             }
             Self::EditOverviewNotes { .. } => true,
+            Self::UpdateOverviewLinks { changes, .. } => {
+                let updated = AnnotationGroupChange::replay(changes, scene, false);
+                scene.reconcile_selection();
+                updated
+            }
             Self::UpdateStyle { id, old_color, old_stroke_width, old_scale, .. } => {
                 if let Some(target) = scene.annotations.iter_mut().find(|a| a.id == *id) {
                     target.color = *old_color;
@@ -1226,12 +1251,14 @@ impl CanvasCommand {
         scene: &mut AnnotationScene,
         overview_notes: &mut String,
     ) -> bool {
-        if let Self::EditOverviewNotes { new_notes, .. } = self {
-            *overview_notes = new_notes.clone();
-            true
-        } else {
-            self.apply(scene)
+        match self {
+            Self::EditOverviewNotes { new_notes, .. }
+            | Self::UpdateOverviewLinks { notes: Some((_, new_notes)), .. } => {
+                overview_notes.clone_from(new_notes);
+            }
+            _ => {}
         }
+        self.apply(scene)
     }
 
     /// Reverses the effect of this command on both `scene` and whole-image `overview_notes`.
@@ -1240,12 +1267,14 @@ impl CanvasCommand {
         scene: &mut AnnotationScene,
         overview_notes: &mut String,
     ) -> bool {
-        if let Self::EditOverviewNotes { old_notes, .. } = self {
-            *overview_notes = old_notes.clone();
-            true
-        } else {
-            self.unapply(scene)
+        match self {
+            Self::EditOverviewNotes { old_notes, .. }
+            | Self::UpdateOverviewLinks { notes: Some((old_notes, _)), .. } => {
+                overview_notes.clone_from(old_notes);
+            }
+            _ => {}
         }
+        self.unapply(scene)
     }
 
     /// Translates all absolute document-space coordinates stored in this command by `delta_doc`
@@ -1267,7 +1296,8 @@ impl CanvasCommand {
                     change.translate(delta_doc);
                 }
             }
-            Self::UpdateAnnotationGrouping { changes, .. } => {
+            Self::UpdateAnnotationGrouping { changes, .. }
+            | Self::UpdateOverviewLinks { changes, .. } => {
                 for change in changes {
                     change.translate(delta_doc);
                 }

@@ -897,12 +897,7 @@ impl CanvasState {
             return Some(id);
         }
 
-        let auto_target = shift_target.or(self.active_comment_target_id);
-        let auto_group_target = auto_target.filter(|tid| {
-            self.scene.annotations.iter().any(|a| {
-                (a.id == *tid || a.group_id == Some(*tid)) && a.is_review_margin_annotation()
-            })
-        });
+        let reference_placement = self.reference_placement(shift_target);
 
         match mode {
             CanvasDragMode::CreatingRectangle { start_doc, current_doc } => {
@@ -933,14 +928,7 @@ impl CanvasState {
             }
             CanvasDragMode::CreatingLine { start_doc, current_doc } => {
                 if (current_doc - start_doc).length() >= MIN_SHAPE_DRAG_DISTANCE {
-                    if let Some(target) = auto_group_target {
-                        self.scene.pending_shift_group_target_id = Some(target);
-                        Some(self.add_line_inner(start_doc, current_doc, true))
-                    } else {
-                        let id = self.add_line_inner(start_doc, current_doc, false);
-                        self.append_inline_token_to_comment(id, auto_target);
-                        Some(id)
-                    }
+                    Some(self.add_line_inner(start_doc, current_doc, reference_placement))
                 } else {
                     if !shift_held {
                         self.scene.selected_id = None;
@@ -951,14 +939,7 @@ impl CanvasState {
             }
             CanvasDragMode::CreatingArrow { start_doc, current_doc } => {
                 if (current_doc - start_doc).length() >= MIN_SHAPE_DRAG_DISTANCE {
-                    if let Some(target) = auto_group_target {
-                        self.scene.pending_shift_group_target_id = Some(target);
-                        Some(self.add_arrow_inner(start_doc, current_doc, true))
-                    } else {
-                        let id = self.add_arrow_inner(start_doc, current_doc, false);
-                        self.append_inline_token_to_comment(id, auto_target);
-                        Some(id)
-                    }
+                    Some(self.add_arrow_inner(start_doc, current_doc, reference_placement))
                 } else {
                     if !shift_held {
                         self.scene.selected_id = None;
@@ -968,32 +949,24 @@ impl CanvasState {
                 }
             }
             CanvasDragMode::PlacingPointOfInterest { doc_pos } => {
-                if let Some(target) = auto_group_target {
-                    self.scene.pending_shift_group_target_id = Some(target);
-                    Some(self.add_point_of_interest_inner(doc_pos, true))
-                } else {
-                    let id = self.add_point_of_interest_inner(doc_pos, false);
-                    self.append_inline_token_to_comment(id, auto_target);
-                    Some(id)
-                }
+                Some(self.add_point_of_interest_inner(doc_pos, reference_placement))
             }
             CanvasDragMode::PlacingStepSequence { doc_pos } => {
-                if let Some(target) = auto_group_target {
-                    self.scene.pending_shift_group_target_id = Some(target);
-                    Some(self.add_step_sequence_inner(doc_pos, true))
-                } else {
-                    let id = self.add_step_sequence_inner(doc_pos, false);
-                    self.append_inline_token_to_comment(id, auto_target);
-                    Some(id)
-                }
+                Some(self.add_step_sequence_inner(doc_pos, reference_placement))
             }
             CanvasDragMode::CreatingTextCallout { start_doc, current_doc } => {
-                self.scene.pending_shift_group_target_id = shift_target;
-                if (current_doc - start_doc).length() >= MIN_SHAPE_DRAG_DISTANCE {
-                    Some(self.add_text_callout(current_doc, String::new(), Some(start_doc)))
-                } else {
-                    Some(self.add_text_callout(start_doc, String::new(), None))
-                }
+                let (origin, leader) =
+                    if (current_doc - start_doc).length() >= MIN_SHAPE_DRAG_DISTANCE {
+                        (current_doc, Some(start_doc))
+                    } else {
+                        (start_doc, None)
+                    };
+                Some(self.add_text_callout_inner(
+                    origin,
+                    String::new(),
+                    leader,
+                    reference_placement,
+                ))
             }
             CanvasDragMode::CreatingRedaction { start_doc, current_doc, mode } => {
                 let size = (current_doc - start_doc).abs();

@@ -462,7 +462,7 @@ fn topbar_tool_shortcut_labels_are_disambiguated_and_fit_to_window_f_is_wired() 
         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0))),
         ..Default::default()
     };
-    let _ = ctx.run_ui(raw, |ui| {
+    let output = ctx.run_ui(raw, |ui| {
         render_integrated_topbar(ui, titlebar_rect, &palette, &mut state, "Test.png", false);
     });
 
@@ -473,10 +473,13 @@ fn topbar_tool_shortcut_labels_are_disambiguated_and_fit_to_window_f_is_wired() 
         cut_rect.max.x
     );
 
-    // Interactive rects in the left cluster (indices 0..13: PL logo, 4 menus, 8 tool strip items)
+    assert!(!output.shapes.iter().any(|entry| matches!(
+        &entry.shape, egui::Shape::Text(text) if text.galley.text() == "PL"
+    )));
+    // The left cluster has four menus and eight tools.
     // must be strictly ordered left-to-right with zero horizontal overlap.
-    assert!(state.interactive_rects.len() >= 13);
-    for pair in state.interactive_rects[..13].windows(2) {
+    assert!(state.interactive_rects.len() >= 12);
+    for pair in state.interactive_rects[..12].windows(2) {
         assert!(
             pair[0].max.x <= pair[1].min.x + 0.5,
             "Horizontal overlap in topbar left cluster: {:?} vs {:?}",
@@ -769,7 +772,7 @@ fn rel002_help_menu_exposes_about_and_support_donate_commands() {
     assert_eq!(help_entries[0].label, "Quick Guide");
     assert_eq!(help_entries[0].shortcut, None);
     assert_eq!(help_entries[0].command, TopBarCommand::OpenQuickGuide);
-    assert_eq!(help_entries[1].label, "About SoulSnip");
+    assert_eq!(help_entries[1].label, "About Soul Snip");
     assert_eq!(help_entries[1].shortcut.as_deref(), Some("F1"));
     assert_eq!(help_entries[1].command, TopBarCommand::OpenAboutDialog);
     assert_eq!(help_entries[2].label, "Support & Donate");

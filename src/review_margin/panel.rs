@@ -196,7 +196,7 @@ pub(super) fn render_review_margin_panel_impl(
                         empty_frame.show(ui, |ui| {
                             ui.set_width((ui.available_width() - MARGIN_2EM).max(120.0));
                             ui.label(
-                                RichText::new("No annotations yet")
+                                RichText::new("No regional comments yet")
                                     .size(12.0)
                                     .strong()
                                     .color(palette.text_primary),
@@ -425,6 +425,7 @@ pub(super) fn render_review_margin_panel_impl(
         && let Some(pos) = pointer_pos
         && panel_rect.contains(pos)
         && !margin.layout.card_screen_rects.values().any(|r| r.contains(pos))
+        && !margin.layout.last_overview_card_rect.is_some_and(|rect| rect.contains(pos))
         && !queued_actions.iter().any(|a| {
             matches!(
                 a,

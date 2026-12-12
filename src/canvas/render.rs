@@ -560,7 +560,8 @@ pub fn render_canvas_workspace(
         canvas.close_context_menu();
     }
 
-    let blocked_by_topbar = topbar.active_menu.is_some()
+    let blocked_by_topbar = !ui.is_enabled()
+        || topbar.active_menu.is_some()
         || topbar.active_submenu.is_some()
         || pointer_pos.is_some_and(|p| {
             is_point_in_interactive_rects(p, &topbar.interactive_rects)

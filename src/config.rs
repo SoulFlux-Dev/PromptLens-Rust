@@ -708,7 +708,7 @@ fn platform_user_config_dir(
 /// User preference controlling what happens when the SoulSnip Studio window is closed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WindowCloseBehavior {
-    /// Prompt the user with a modal dialog offering to keep SoulSnip running in the system tray or quit (`Ask`).
+    /// Prompt the user with a modal dialog offering to keep Soul Snip running in the system tray or quit (`Ask`).
     #[default]
     Ask,
     /// Immediately hide/park the Studio window to the system tray and keep background hotkeys active (`KeepRunningInTray`).
@@ -756,7 +756,7 @@ impl WindowCloseBehavior {
         match self {
             Self::Ask => "Ask Every Time",
             Self::KeepRunningInTray => "Keep Running in System Tray",
-            Self::QuitApplication => "Quit SoulSnip",
+            Self::QuitApplication => "Quit Soul Snip",
         }
     }
 
@@ -822,8 +822,6 @@ pub struct SoulSnipConfig {
     pub max_scroll_height_px: u32,
     /// Enterprise air-gapped security mode (`AirGappedMode=false`).
     pub air_gapped_mode: bool,
-    /// Single left-click on system tray icon triggers default capture when `true`, or opens SoulSnip Studio when `false` (`SingleClickTrayCapture=false`).
-    pub single_click_tray_capture: bool,
     /// When `true`, displays the bottom status/stats bar (`ShowStatusBar=false` by default).
     pub show_status_bar: bool,
     /// Preserves unknown or custom `Section.Key` INI entries across round-trip reads and writes.
@@ -854,7 +852,6 @@ impl Default for SoulSnipConfig {
             max_scroll_slices: DEFAULT_MAX_SCROLL_SLICES,
             max_scroll_height_px: DEFAULT_MAX_STITCH_HEIGHT_PX,
             air_gapped_mode: false,
-            single_click_tray_capture: false,
             show_status_bar: false,
             custom_entries: BTreeMap::new(),
         }
@@ -1054,7 +1051,7 @@ pub fn serialize_config_ini(config: &SoulSnipConfig) -> String {
     let loupe_mag = MagnifierLoupe::normalize_magnification(config.loupe_magnification);
 
     let mut out = String::with_capacity(768);
-    out.push_str("# SoulSnip Configuration File (config.ini)\n");
+    out.push_str("# Soul Snip Configuration File (config.ini)\n");
     out.push_str("[Audio]\n");
     // Hex encoding preserves opaque backend IDs through INI quoting and whitespace rules.
     let input_id = config.preferred_audio_input_id.as_deref().unwrap_or("");
@@ -1102,7 +1099,6 @@ pub fn serialize_config_ini(config: &SoulSnipConfig) -> String {
 
     out.push_str("[Security]\n");
     out.push_str(&format!("AirGappedMode={}\n", config.air_gapped_mode));
-    out.push_str(&format!("SingleClickTrayCapture={}\n", config.single_click_tray_capture));
     out.push_str(&format!("ShowStatusBar={}\n", config.show_status_bar));
 
     if !config.custom_entries.is_empty() {
@@ -1274,9 +1270,8 @@ pub fn parse_config_ini_with_env(
             "airgappedmode" => {
                 config.air_gapped_mode = parse_ini_bool(key, val)?;
             }
-            "singleclicktraycapture" => {
-                config.single_click_tray_capture = parse_ini_bool(key, val)?;
-            }
+            // Older configurations may still contain this setting.
+            "singleclicktraycapture" => {}
             "showstatusbar" | "showbottomstatusbar" => {
                 config.show_status_bar = parse_ini_bool(key, val)?;
             }

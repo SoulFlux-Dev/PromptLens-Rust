@@ -12,6 +12,8 @@ pub struct AnnotationGroupChange {
     pub new_comment: String,
     pub old_has_comment_box: bool,
     pub new_has_comment_box: bool,
+    pub old_linked_to_overview: bool,
+    pub new_linked_to_overview: bool,
     pub old_callout_rect: Option<Rect>,
     pub new_callout_rect: Option<Rect>,
 }
@@ -31,12 +33,15 @@ impl AnnotationGroupChange {
             new_comment: after.comment.clone(),
             old_has_comment_box: before.has_comment_box,
             new_has_comment_box: after.has_comment_box,
+            old_linked_to_overview: before.linked_to_overview,
+            new_linked_to_overview: after.linked_to_overview,
             old_callout_rect: callout_rect(before),
             new_callout_rect: callout_rect(after),
         };
         (change.old_group_id != change.new_group_id
             || change.old_comment != change.new_comment
             || change.old_has_comment_box != change.new_has_comment_box
+            || change.old_linked_to_overview != change.new_linked_to_overview
             || change.old_callout_rect != change.new_callout_rect)
             .then_some(change)
     }
@@ -47,6 +52,7 @@ impl AnnotationGroupChange {
             existing.new_group_id = change.new_group_id;
             existing.new_comment = change.new_comment;
             existing.new_has_comment_box = change.new_has_comment_box;
+            existing.new_linked_to_overview = change.new_linked_to_overview;
             existing.new_callout_rect = change.new_callout_rect;
         } else {
             changes.push(change);
@@ -79,10 +85,26 @@ impl AnnotationGroupChange {
             new_comment: comment,
             old_has_comment_box: item.has_comment_box,
             new_has_comment_box: has_comment_box,
+            old_linked_to_overview: item.linked_to_overview,
+            new_linked_to_overview: item.linked_to_overview
+                && !has_comment_box
+                && group_id.is_none(),
             old_callout_rect,
             new_callout_rect,
         };
         change.restore(item, true);
+        change
+    }
+
+    pub(crate) fn set_overview_reference(
+        item: &mut AnnotationItem,
+        linked: bool,
+        comment: String,
+    ) -> Self {
+        let has_comment_box = !linked && crate::canvas::auto_creates_comment_box(&item.kind);
+        let mut change = Self::transition(None, comment, has_comment_box, item);
+        change.new_linked_to_overview = linked;
+        item.linked_to_overview = linked;
         change
     }
 
@@ -95,6 +117,8 @@ impl AnnotationGroupChange {
         item.group_id = group;
         item.comment = comment.clone();
         item.has_comment_box = has_card;
+        item.linked_to_overview =
+            if forward { self.new_linked_to_overview } else { self.old_linked_to_overview };
         if let (AnnotationKind::TextCallout { rect: target, .. }, Some(rect)) =
             (&mut item.kind, rect)
         {
@@ -122,6 +146,8 @@ impl AnnotationGroupChange {
             new_comment: self.old_comment.clone(),
             old_has_comment_box: self.new_has_comment_box,
             new_has_comment_box: self.old_has_comment_box,
+            old_linked_to_overview: self.new_linked_to_overview,
+            new_linked_to_overview: self.old_linked_to_overview,
             old_callout_rect: self.new_callout_rect,
             new_callout_rect: self.old_callout_rect,
         }

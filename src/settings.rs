@@ -103,7 +103,7 @@ impl SettingsDialog {
         for binding in crate::capture::build_win32_hotkey_bindings(&cfg) {
             if crate::topbar::app_command_conflicting_with_capture(&binding.chord).is_some() {
                 return Err(format!(
-                    "Shortcut {} is already used by a SoulSnip command.",
+                    "Shortcut {} is already used by a Soul Snip command.",
                     format_canonical_hotkey(&binding.chord)
                 ));
             }
@@ -157,7 +157,7 @@ impl SettingsDialog {
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     if restart_pending {
-                        ui.label("Saved shortcuts take effect after restarting SoulSnip. Current bindings are unchanged.");
+                        ui.label("Saved shortcuts take effect after restarting Soul Snip. Current bindings are unchanged.");
                     }
                     if let Some(error) = &self.error {
                         ui.colored_label(egui::Color32::LIGHT_RED, error);
@@ -276,16 +276,16 @@ impl SettingsDialog {
         ui.radio_value(
             &mut self.draft.default_capture_target,
             CaptureRoutingTarget::AnnotateInStudio,
-            "Annotate in SoulSnip",
+            "Annotate in Soul Snip",
         );
         ui.radio_value(
             &mut self.draft.default_capture_target,
             CaptureRoutingTarget::QuickCopyClipboard,
             "Quick copy",
         );
-        ui.checkbox(&mut self.draft.open_window_after_capture, "Open SoulSnip after capture");
+        ui.checkbox(&mut self.draft.open_window_after_capture, "Open Soul Snip after capture");
         ui.separator();
-        ui.label("Global shortcuts (changes require restarting SoulSnip)");
+        ui.label("Global shortcuts (changes require restarting Soul Snip)");
         for (label, key) in [
             ("Region capture", &mut self.draft.region_hotkey),
             ("Window capture", &mut self.draft.window_hotkey),
@@ -350,7 +350,7 @@ impl SettingsDialog {
         let desktop_available = crate::capture::native_desktop_integration_available();
         if !desktop_available {
             ui.label(
-                "Alpha: closing the window quits SoulSnip. System tray integration is unavailable.",
+                "Alpha: closing the window quits Soul Snip. System tray integration is unavailable.",
             );
         }
         ui.add_enabled_ui(desktop_available, |ui| {
@@ -369,10 +369,6 @@ impl SettingsDialog {
                         );
                     }
                 });
-            ui.checkbox(
-                &mut self.draft.single_click_tray_capture,
-                "Single-click tray icon to capture",
-            );
         });
         ui.checkbox(&mut self.draft.show_status_bar, "Show bottom status bar");
         ui.checkbox(
@@ -489,7 +485,7 @@ pub fn pick_folder() -> Result<Option<PathBuf>, String> {
             )
             .map_err(|e| e.to_string())?;
         let owner = crate::capture::Win32StudioWindowController::find_main_studio_hwnd()
-            .ok_or("SoulSnip window is unavailable for the folder picker")?;
+            .ok_or("Soul Snip window is unavailable for the folder picker")?;
         if let Err(err) = dialog.Show(Some(owner)) {
             if err.code().0 as u32 == 0x800704c7 {
                 return Ok(None);

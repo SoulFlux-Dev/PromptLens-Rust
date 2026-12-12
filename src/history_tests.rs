@@ -13,6 +13,7 @@ fn sample_rect_item(id: AnnotationId, badge: u32, min: Pos2, max: Pos2) -> Annot
         comment: format!("Note #{id}"),
         group_id: None,
         has_comment_box: true,
+        linked_to_overview: false,
     }
 }
 

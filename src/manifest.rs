@@ -329,13 +329,15 @@ pub fn has_any_text_notes(overview_notes: &str, annotations: &[AnnotationItem]) 
         .any(|a| !a.comment.trim().is_empty())
 }
 
-/// Returns `true` if the session has any non-empty overview notes, annotation comments, or voice memos.
+/// Returns `true` if the session has written notes, overview references, or voice memos.
 pub fn has_any_user_notes(
     overview_notes: &str,
     annotations: &[AnnotationItem],
     voice_memos: &[VoiceMemoClip],
 ) -> bool {
-    has_any_text_notes(overview_notes, annotations) || !voice_memos.is_empty()
+    has_any_text_notes(overview_notes, annotations)
+        || annotations.iter().any(AnnotationItem::is_overview_reference)
+        || !voice_memos.is_empty()
 }
 
 /// Evaluates whether Markdown manifest file creation should be bypassed because all notes are empty.
@@ -710,7 +712,7 @@ pub fn build_structured_markdown_manifest(
 
     let mut md = String::with_capacity(1024);
     md.push_str(&format!(
-        "# SoulSnip AI Visual Manifest: {}\n\n",
+        "# Soul Snip AI Visual Manifest: {}\n\n",
         safe_markdown_title(&document_name)
     ));
     md.push_str(UNTRUSTED_SOURCE_WARNING);
@@ -732,12 +734,13 @@ pub fn build_structured_markdown_manifest(
     }
 
     md.push_str("\n## Overview\n\n");
-    if overview_notes.is_empty() {
-        md.push_str("_No whole-image overview notes provided._\n");
-    } else {
+    if !overview_notes.is_empty() {
         md.push_str(&escape_markdown_source_text(&overview_notes));
-        md.push('\n');
+        md.push_str("\n\n");
+    } else if !review_items.iter().any(AnnotationItem::is_overview_reference) {
+        md.push_str("_No whole-image overview notes provided._\n");
     }
+    crate::review_margin::append_overview_references(&mut md, &review_items);
 
     if config.include_coordinate_table {
         md.push_str("\n## Coordinate Table (Pixel & Normalized [0, 1000])\n\n");
@@ -750,8 +753,13 @@ pub fn build_structured_markdown_manifest(
     }
 
     md.push_str("\n## Regional Annotations\n\n");
-    let regional_rows: Vec<&ManifestAnnotationRow> =
-        rows.iter().filter(|r| r.kind_label != "Redaction").collect();
+    let regional_rows: Vec<&ManifestAnnotationRow> = rows
+        .iter()
+        .zip(&review_items)
+        .filter_map(|(row, item)| {
+            (row.kind_label != "Redaction" && !item.is_overview_reference()).then_some(row)
+        })
+        .collect();
     if regional_rows.is_empty() {
         md.push_str("No regional annotations recorded.\n");
     } else {
@@ -1256,7 +1264,7 @@ mod tests {
 
         // Verify Golden-Master Markdown structure and sections
         let md = &manifest.markdown;
-        assert!(md.starts_with("# SoulSnip AI Visual Manifest: checkout_review.png\n"));
+        assert!(md.starts_with("# Soul Snip AI Visual Manifest: checkout_review.png\n"));
         assert!(md.contains("- **Canvas Dimensions**: 1000x500 px (Normalized Scale: [0, 1000])"));
         assert!(md.contains("- **Smart PNG**: [checkout_review.png](exports/checkout_review.png)"));
         assert!(md.contains(

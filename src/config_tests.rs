@@ -218,7 +218,6 @@ fn config_ini_roundtrip_preserves_all_fields_and_custom_entries() {
         max_scroll_slices: 16,
         max_scroll_height_px: 6400,
         air_gapped_mode: true,
-        single_click_tray_capture: false,
         show_status_bar: true,
         custom_entries: BTreeMap::new(),
     };

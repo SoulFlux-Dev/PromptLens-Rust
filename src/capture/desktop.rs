@@ -766,6 +766,7 @@ impl DesktopTopology {
         !trimmed.is_empty()
             && trimmed != SNIP_OVERLAY_WINDOW_TITLE
             && !trimmed.starts_with("SoulSnip")
+            && !trimmed.starts_with(crate::installer::APP_NAME)
             && !trimmed.eq_ignore_ascii_case("Program Manager")
             && !trimmed.eq_ignore_ascii_case("Windows Input Experience")
             && !trimmed.eq_ignore_ascii_case("Microsoft Text Input Application")

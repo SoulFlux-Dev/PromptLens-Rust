@@ -7,7 +7,7 @@ use soulsnip::{SoulSnipApp, build_native_options};
 fn main() -> eframe::Result {
     let native_options = build_native_options();
     eframe::run_native(
-        "SoulSnip",
+        soulsnip::APP_NAME,
         native_options,
         Box::new(|cc| Ok(Box::new(SoulSnipApp::new(cc)))),
     )

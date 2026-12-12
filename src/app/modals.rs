@@ -136,7 +136,7 @@ impl SoulSnipApp {
         }
     }
 
-    /// Renders the air-gap-safe `About SoulSnip` & `Support & Donate` modal overlay.
+    /// Renders the air-gap-safe `About Soul Snip` & `Support & Donate` modal overlay.
     pub fn render_about_support_modal(
         &mut self,
         ctx: &egui::Context,
@@ -359,7 +359,7 @@ impl SoulSnipApp {
                         ui.set_max_width(modal_size.x);
 
                         ui.label(
-                            RichText::new("Keep SoulSnip Running in Background?")
+                            RichText::new("Keep Soul Snip Running in Background?")
                                 .size(15.5)
                                 .strong()
                                 .color(palette.text_primary),
@@ -367,7 +367,7 @@ impl SoulSnipApp {
                         ui.add_space(6.0);
                         ui.label(
                             RichText::new(format!(
-                                "Keep SoulSnip running in the system tray so global capture hotkeys ({region_hk}, {window_hk}, {scroll_hk}) and single-click tray capture stay ready."
+                                "Keep Soul Snip running in the system tray so global capture hotkeys ({region_hk}, {window_hk}, {scroll_hk}) stay ready."
                             ))
                             .size(12.0)
                             .color(palette.text_secondary),
@@ -375,7 +375,7 @@ impl SoulSnipApp {
                         ui.add_space(4.0);
                         ui.label(
                             RichText::new(
-                                "Or quit SoulSnip completely to stop the background hotkey and system tray daemon.",
+                                "Or quit Soul Snip completely to stop the background hotkey and system tray daemon.",
                             )
                             .size(11.5)
                             .color(palette.text_secondary),
@@ -428,7 +428,7 @@ impl SoulSnipApp {
                             ui.add_space(8.0);
                             let quit_btn = ui.add(
                                 egui::Button::new(
-                                    RichText::new("Quit SoulSnip")
+                                    RichText::new("Quit Soul Snip")
                                         .size(12.0)
                                         .color(palette.text_primary),
                                 )

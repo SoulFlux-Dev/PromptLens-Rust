@@ -96,8 +96,9 @@ pub fn render_composite_export_image(
     let card_left = src_w + 12;
     let card_right = dst_w.saturating_sub(12).max(card_left + 1);
 
-    // Paint Overview card block if overview notes exist
-    if !overview_notes.trim().is_empty() && cursor_y + 24 < dst_h {
+    let has_overview = !overview_notes.trim().is_empty()
+        || annotations.iter().any(AnnotationItem::is_overview_reference);
+    if has_overview && cursor_y + 24 < dst_h {
         let accent = Color32::from_rgb(76, 154, 255);
         for y in cursor_y..(cursor_y + 24).min(dst_h) {
             for x in card_left..card_right {

@@ -4,8 +4,10 @@ mod cards_ui;
 mod export_render;
 #[path = "review_margin_focus.rs"]
 mod focus;
+mod overview_ui;
 mod panel;
 mod prompt;
+pub(crate) use prompt::append_overview_references;
 mod voice_ui;
 
 pub use cards_ui::{
@@ -170,6 +172,9 @@ pub enum ReviewMarginAction {
     ToggleSelectCard(AnnotationId),
     ShiftAddToGroup(AnnotationId),
     GroupSelected,
+    LinkSelectedToOverview,
+    SelectOverviewReference(AnnotationId),
+    RemoveOverviewReference(AnnotationId),
     GroupAnnotations(Vec<AnnotationId>),
     MergeWithPrevious(AnnotationId),
     UngroupCard(AnnotationId),
@@ -996,6 +1001,19 @@ impl ReviewMarginState {
                     false
                 }
             }
+            ReviewMarginAction::LinkSelectedToOverview => {
+                if canvas.link_selection_to_overview() {
+                    self.focus_overview_comment();
+                    true
+                } else {
+                    false
+                }
+            }
+            ReviewMarginAction::SelectOverviewReference(id) => {
+                self.last_selected_comment_box = None;
+                canvas.select_annotation(id, false)
+            }
+            ReviewMarginAction::RemoveOverviewReference(id) => canvas.unlink_overview_reference(id),
             ReviewMarginAction::GroupAnnotations(ids) => {
                 if let Some(gid) = canvas.group_annotations(&ids) {
                     self.last_selected_comment_box = Some(gid);

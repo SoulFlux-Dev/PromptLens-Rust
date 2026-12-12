@@ -40,13 +40,19 @@ impl CanvasState {
         &mut self,
         mut item: AnnotationItem,
         activate_callout_editor: bool,
-        inline_point: bool,
+        placement: ReferencePlacement,
     ) -> AnnotationId {
         let id = item.id;
         let index = self.scene.annotations.len();
         let previous_selected_id = self.scene.selected_id;
         item.has_comment_box = auto_creates_comment_box(&item.kind);
-        let shift_target = self.scene.pending_shift_group_target_id.take();
+        item.linked_to_overview = placement == ReferencePlacement::Overview;
+        let pending_target = self.scene.pending_shift_group_target_id.take();
+        let shift_target = match placement {
+            ReferencePlacement::Standalone => pending_target,
+            ReferencePlacement::Regional(target) => Some(target),
+            ReferencePlacement::Attached(_) | ReferencePlacement::Overview => None,
+        };
 
         let canonical_gid = shift_target.and_then(|target_gid| {
             self.scene
@@ -81,7 +87,7 @@ impl CanvasState {
             } else {
                 format!("{}\n{}", existing_comment.trim(), item.comment.trim())
             };
-            if inline_point {
+            if matches!(placement, ReferencePlacement::Regional(_)) {
                 if shared_comment.ends_with(|c: char| !c.is_whitespace()) {
                     shared_comment.push(' ');
                 }
@@ -148,6 +154,9 @@ impl CanvasState {
                 changes: group_changes,
             }
         });
+        if let ReferencePlacement::Attached(target) = placement {
+            self.append_inline_token_to_comment(id, target);
+        }
         self.is_dirty = !self.history.is_at_saved_state();
         id
     }
@@ -201,8 +210,7 @@ impl CanvasState {
             }
             _ => return None,
         };
-        self.scene.pending_shift_group_target_id = Some(target);
-        Some(self.add_point_of_interest_inner(position, true))
+        Some(self.add_point_of_interest_inner(position, ReferencePlacement::Regional(target)))
     }
 
     /// Explicitly attaches a review card without changing the annotation kind.

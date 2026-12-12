@@ -687,7 +687,7 @@ fn tweak005_redaction_annotations_never_create_review_margin_cards_tethers_or_co
         &canvas.scene.annotations,
         &canvas.voice_memos,
     );
-    assert!(bundle.contains("# SoulSnip Visual Review (1 annotations)"));
+    assert!(bundle.contains("# Soul Snip Visual Review (1 annotations)"));
     assert!(bundle.contains("Rectangle"));
     assert!(!bundle.contains("Redaction"));
     assert!(!bundle.contains("[R1]"));
@@ -1759,7 +1759,7 @@ fn cons007_prompt_variants_preserve_sections_and_attachment_lookup() {
     assert_eq!(
         format_prompt_bundle_markdown(&[]),
         format!(
-            "# SoulSnip Visual Review\n\n{UNTRUSTED_SOURCE_WARNING}\n\nNo annotations recorded.\n"
+            "# Soul Snip Visual Review\n\n{UNTRUSTED_SOURCE_WARNING}\n\nNo annotations recorded.\n"
         )
     );
     let mut canvas = CanvasState::new(vec2(100.0, 100.0));

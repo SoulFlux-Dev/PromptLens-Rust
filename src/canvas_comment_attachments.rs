@@ -271,8 +271,14 @@ impl CanvasState {
     }
 
     pub(crate) fn review_comment_count(&self) -> usize {
-        self.scene.annotations.iter().filter(|item| item.is_review_margin_annotation()).count()
-            + self.scene.attached_comments.len()
+        let regional_cards = self
+            .scene
+            .annotations
+            .iter()
+            .filter(|item| item.is_review_margin_annotation())
+            .map(AnnotationItem::effective_group_id)
+            .collect::<std::collections::BTreeSet<_>>();
+        regional_cards.len() + self.scene.attached_comments.len()
     }
 
     pub(super) fn comment_target_exists(&self, target: CanvasContextMenuTarget) -> bool {
@@ -330,6 +336,7 @@ impl CanvasState {
                         comment: String::new(),
                         group_id: None,
                         has_comment_box: true,
+                        linked_to_overview: false,
                     }
                 }
             };
@@ -341,6 +348,7 @@ impl CanvasState {
             item.comment = note.text.clone();
             item.group_id = None;
             item.has_comment_box = true;
+            item.linked_to_overview = false;
             items.push(item);
         }
         items
